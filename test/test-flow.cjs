@@ -1,14 +1,14 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const {parseHTML}=require('linkedom');
 const source=fs.readFileSync('src/flow-module.js','utf8');
-function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupported=false,restore=false,dropJobs=false,blockedTab=false,refused=false,terminalFailure=false,mediaMode='hybrid',nativeFailure=false,blankEntry=false,nativeNavigation=false,blockedChapter=false,auto=false,locks,transientNative=false,mixed=false,verification=false,hiddenDirectory=false,filteredDirectory=false,changedDirectoryClass=false,nextButtonMismatch=false,nextButtonBlocked=false,policyWait=false}={}){
+function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupported=false,restore=false,dropJobs=false,blockedTab=false,refused=false,terminalFailure=false,mediaMode='hybrid',nativeFailure=false,blankEntry=false,nativeNavigation=false,blockedChapter=false,auto=false,locks,transientNative=false,mixed=false,verification=false,hiddenDirectory=false,filteredDirectory=false,changedDirectoryClass=false,nextButtonMismatch=false,nextButtonBlocked=false,policyWait=false,recoverableFilter=false,blankFrame=false}={}){
  const {document,window}=parseHTML(`<html><body>
  <ul><li id="dct1" cardid="101" title="视频" class="active">视频</li><li id="dct2" cardid="102" title="章节测验">测验</li></ul>
- <iframe id="iframe"></iframe>
+ <iframe id="iframe" src="/mooc-ans/knowledge/cards?fixture=1"></iframe>
  <div class="posCatalog_select posCatalog_active" id="cur1"><span onclick="getTeacherAjax('c','cl','1')">章节一</span></div>
  <div class="posCatalog_select" id="cur2"><span onclick="getTeacherAjax('c','cl','2')">章节二</span></div>
  </body></html>`);
- const calls=[],store=new Map();let chapter='1',tab=0,clock=0,pendingResolve,workLoaded=false;
+ const calls=[],store=new Map();let chapter='1',tab=0,clock=0,pendingResolve,workLoaded=false,blankCard=false;
  window.getComputedStyle=()=>({visibility:'visible'});window.Element.prototype.getClientRects=function(){return this.style?.display==='none'?[]:[{}]};
  const mask=verification?document.createElement('div'):null;if(mask){mask.id='fcqrimg';document.body.append(mask);}
  const server={};let current;
@@ -16,9 +16,9 @@ function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupporte
  const tabNodes=[document.getElementById('dct1'),document.getElementById('dct2')];
  const directoryNodes=[document.getElementById('cur1'),document.getElementById('cur2')];
  let nextButton,search;
- if(hiddenDirectory||filteredDirectory){
+ if(hiddenDirectory||filteredDirectory||recoverableFilter){
   nextButton=document.createElement('div');nextButton.id='prevNextFocusNext';nextButton.textContent='下一节';nextButton.setAttribute('onclick',`PCount.next('2','${nextButtonMismatch?'999':'1'}','900000001','900000002','',true)`);document.body.append(nextButton);
-  search=document.createElement('input');search.id='searchChapterListByName';search.value=filteredDirectory?'model-name':'';document.body.append(search);
+  search=document.createElement('input');search.id='searchChapterListByName';search.value=(filteredDirectory||recoverableFilter)?'model-name':'';document.body.append(search);
  }
  const mediaState={busy:false,active:false};
  function key(){return chapter+':'+tab;}
@@ -49,8 +49,13 @@ function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupporte
   }
  }
  load();
+ if(recoverableFilter){
+  for(const node of directoryNodes)node.remove();
+  search.addEventListener('input',()=>{calls.push('clear-filter');for(const node of directoryNodes)if(!node.parentElement)document.body.append(node)});
+ }
  Object.defineProperty(frame,'contentDocument',{get:()=>current.doc});
- Object.defineProperty(frame,'contentWindow',{value:{location:{reload(){calls.push('reload:'+key());load()}}}});
+ Object.defineProperty(frame,'contentWindow',{value:{location:{reload(){calls.push('reload:'+key());if(blankFrame)blankCard=true;else load()}}}});
+ Object.defineProperty(frame,'src',{configurable:true,get(){return frame.getAttribute('src')||''},set(value){calls.push('reload-src:'+key());blankCard=false;load()}});
  tabNodes.forEach((node,i)=>node.addEventListener('click',()=>{calls.push('tab:'+i);if(!blockedTab){tab=i;load()}}));
  const chapterClick=()=>{calls.push('chapter:2');if(!blockedChapter){chapter='2';tab=0;load()}};
  directoryNodes[1].querySelector('[onclick]').addEventListener('click',chapterClick);
@@ -65,7 +70,7 @@ function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupporte
  const host=document.createElement('div');host.id='cx-progress-experiment';document.body.append(host);
  const root=host.attachShadow({mode:'open'});root.innerHTML='<section><button id="stop"></button><button id="quiz-stop"></button></section>';
  const bridge={media:{
-  state:()=>mediaState,cards:()=>[current],
+  state:()=>mediaState,cards:()=>blankCard?[]:[current],
   scan:()=>[{index:0,id:current.arg.attachments[0].jobid,title:'视频',passed:current.arg.attachments[0].isPassed}],
   run:async()=>{
    calls.push('media:'+key());
@@ -94,7 +99,7 @@ function fixture({missingQuiz=false,unconfirmed=false,holdMedia=false,unsupporte
  vm.createContext(context);vm.runInContext(source,context);
  return {bridge,calls,root,store,server,frame,context,intervals,get key(){return key()},manualTab(i){tabNodes[i].click()},resolveMedia(value){pendingResolve?.(value)},status:()=>root.getElementById('flow-status').textContent};
 }
-async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r));}
+async function flush(){for(let i=0;i<900;i++)await new Promise(r=>setImmediate(r));}
 (async()=>{
  const all=fixture();all.bridge.flow.start();all.bridge.flow.start();await flush();
  assert.deepEqual(all.calls.filter(c=>/^(media|quiz|chapter):/.test(c)),['media:1:0','quiz:1:1','chapter:2','media:2:0','quiz:2:1']);
@@ -109,8 +114,8 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  console.log('PASS completion changing the current directory class does not lose its position');
  const mismatch=fixture({hiddenDirectory:true,nextButtonMismatch:true});mismatch.bridge.flow.start();await flush();assert.match(mismatch.status(),/未找到可用/);assert(!mismatch.calls.includes('native-next'));
  console.log('PASS a Next section control belonging to another chapter is never clicked');
- const stalledNext=fixture({hiddenDirectory:true,nextButtonBlocked:true});stalledNext.bridge.flow.start();await flush();assert.match(stalledNext.status(),/等待超时/);assert.equal(stalledNext.calls.filter(c=>c==='native-next').length,1);assert(!stalledNext.calls.some(c=>c.startsWith('full:')));
- console.log('PASS a stalled native Next section action pauses after one click without guessing destination URLs');
+ const stalledNext=fixture({hiddenDirectory:true,nextButtonBlocked:true});stalledNext.bridge.flow.start();await flush();assert.match(stalledNext.status(),/等待超时/);assert.match(stalledNext.status(),/自动重试 3 次/);assert.equal(stalledNext.calls.filter(c=>c==='native-next').length,4);assert(!stalledNext.calls.some(c=>c.startsWith('full:')));
+ console.log('PASS a stalled native Next section action retries a bounded number of times and never guesses destination URLs');
 
  const missing=fixture({missingQuiz:true});missing.bridge.flow.start();await flush();
  assert.equal(missing.key,'1:1');assert.match(missing.status(),/没有答案/);
@@ -119,8 +124,8 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
 
  const pending=fixture({unconfirmed:true});pending.bridge.flow.start();await flush();
  assert.match(pending.status(),/尚未确认/);assert(!pending.calls.some(c=>c.startsWith('tab:')));
- assert.equal(pending.calls.filter(c=>c==='media:1:0').length,1);
- console.log('PASS successful API response without persisted completion cannot advance or rerun indefinitely');
+ assert.equal(pending.calls.filter(c=>c==='media:1:0').length,4);
+ console.log('PASS successful API response without persisted completion retries a bounded number of times and never advances');
 
  const stopped=fixture({holdMedia:true});stopped.bridge.flow.start();await flush();stopped.bridge.flow.stop();
  stopped.resolveMedia({ok:true});await flush();
@@ -137,17 +142,17 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  console.log('PASS unsupported task pauses explicitly instead of skipping');
 
  const empty=fixture({dropJobs:true});empty.bridge.flow.start();await flush();
- assert.match(empty.status(),/尚未确认/);assert(!empty.calls.some(c=>c.startsWith('tab:')));
+ assert.match(empty.status(),/尚未确认/);assert(!/处理完毕/.test(empty.status()));
  console.log('PASS disappearing task records are not mistaken for persisted completion');
 
  const blocked=fixture({blockedTab:true});blocked.bridge.flow.start();await flush();
- assert.match(blocked.status(),/等待超时/);assert.equal(blocked.calls.filter(c=>c.startsWith('tab:')).length,1);
- console.log('PASS blocked navigation pauses after one click instead of looping');
+ assert.match(blocked.status(),/等待超时/);assert.match(blocked.status(),/自动重试 3 次/);assert.equal(blocked.calls.filter(c=>c.startsWith('tab:')).length,4);
+ console.log('PASS blocked navigation retries a bounded number of times instead of looping forever');
 
  const auth=fixture({refused:true});auth.bridge.flow.start();await flush();
- assert.match(auth.status(),/HTTP 403/);assert.equal(auth.calls.filter(c=>c.startsWith('media:')).length,1);
+ assert.match(auth.status(),/HTTP 403/);assert.equal(auth.calls.filter(c=>c.startsWith('media:')).length,4);
  assert(!auth.calls.some(c=>c.startsWith('native:')));
- console.log('PASS platform refusal stops without retries or next-task navigation');
+ console.log('PASS platform refusal retries a bounded number of times without actual playback or next-task navigation');
 
  const fallback=fixture({terminalFailure:true});fallback.bridge.flow.start();await flush();
  assert.deepEqual(fallback.calls.filter(c=>/^(media|native):/.test(c)),['media:1:0','native:1:0','media:2:0','native:2:0']);
@@ -192,8 +197,8 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  console.log('PASS immediate stop/resume waits for the old run to exit and then starts one new run');
 
  const moved=fixture({holdMedia:true});moved.bridge.flow.start();await flush();moved.manualTab(1);moved.resolveMedia({ok:true});await flush();
- assert.match(moved.status(),/任务已切换/);assert(!moved.calls.some(c=>c.startsWith('reload:')));
- console.log('PASS manual task change cannot cause an old completion to reload a different task');
+ assert(moved.calls.indexOf('quiz:1:1')<moved.calls.indexOf('reload:1:0'));assert(moved.calls.includes('chapter:2'));
+ console.log('PASS manual task change re-detects, finishes the new task, returns to the unfinished one and keeps going');
  const automatic=fixture({auto:true,mediaMode:'old-invalid-setting'});await flush();assert.match(automatic.status(),/处理完毕/);assert.equal(automatic.calls.filter(c=>c.startsWith('native:')).length,2);assert(!automatic.calls.some(c=>c.startsWith('media:')));
  automatic.bridge.flow.stop();assert.equal(automatic.store.get('cx-flow-auto:c:cl'),false);
  console.log('PASS entering the course automatically runs native playback without start clicks; stop disables persistent autostart');
@@ -206,4 +211,18 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  const standby=fixture({auto:true,locks:{request:async(name,options,callback)=>callback(null)}});await flush();assert.equal(standby.bridge.flow.state().phase,'standby');assert(!standby.calls.some(c=>/^(media|quiz|native):/.test(c)));
  const lockRun=fixture({auto:true,mediaMode:'native',locks:{request:async(name,options,callback)=>{assert.equal(name,'cx-course:c:cl');assert.equal(options.ifAvailable,true);return callback({name})}}});await flush();assert.match(lockRun.status(),/处理完毕/);
  console.log('PASS an unavailable Web Lock leaves the second tab idle; the lock holder alone executes tasks');
+
+ const cleared=fixture({recoverableFilter:true});cleared.bridge.flow.start();await flush();
+ assert(cleared.calls.includes('clear-filter'));assert(cleared.calls.includes('chapter:2'));assert.match(cleared.status(),/处理完毕/);
+ console.log('PASS a directory hidden by a leftover search filter is restored before navigating to the next chapter');
+
+ const blankFrame=fixture({blankFrame:true});blankFrame.bridge.flow.start();await flush();
+ assert(blankFrame.calls.some(c=>c.startsWith('reload-src:')));assert.match(blankFrame.status(),/处理完毕/);
+ console.log('PASS a chapter frame that comes back blank after verification is reloaded once instead of stalling the run');
+
+ const logged=fixture({blockedTab:true});logged.bridge.flow.start();await flush();
+ const entries=logged.store.get('cx-flow-log:c:cl');
+ assert(Array.isArray(entries)&&entries.some(e=>/等待超时/.test(e.m)));
+ assert(logged.root.getElementById('flow-log').textContent.includes('等待超时'));
+ console.log('PASS failures are written to the persistent run log that the panel shows');
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通进度协议实验助手
 // @namespace    local.cx.progress.experiment
-// @version      0.6.8
+// @version      0.7.0
 // @description  自动识别视频和章节测验、连续切换、实际播放与可配置 AI 兜底
 // @match        https://*.chaoxing.com/mycourse/studentstudy*
 // @match        https://*.chaoxing.com/mooc-ans/mycourse/studentstudy*
@@ -106,7 +106,7 @@
   root.innerHTML = `<style>
     section{font:13px/1.6 system-ui;background:#fff;color:#222;border:1px solid #ccc;border-radius:10px;padding:14px;width:300px;box-shadow:0 5px 24px #0002}
     b{font-size:15px} select,input,button{font:inherit;margin:5px 0;padding:5px;box-sizing:border-box}select{width:100%}input{width:65px}button{cursor:pointer;margin-right:6px}pre{white-space:pre-wrap;overflow:auto;max-height:160px;font:12px/1.5 system-ui}small{display:block;color:#666}
-  </style><section><b>学习助手 · 0.6.8</b>
+  </style><section><b>学习助手 · 0.7.0</b>
   <small>支持连续学习；完成状态以平台为准。</small>
   <details id="media-advanced"><summary>音视频诊断与实验功能</summary><select id="jobs"><option>等待自动识别</option></select>
   <label>模拟倍率 <input id="rate" type="number" min="1" max="16" value="1"></label>
@@ -354,7 +354,7 @@
   el('jobs').addEventListener('change',showTask);
   el('diagnose').addEventListener('click',() => {
     const task = tasks[Number(el('jobs').value)];
-    log(`版本 0.6.8；同源 XHR；任务数 ${tasks.length}；状态 ${active ? '运行' : inFlight ? '取消中' : '空闲'}\n` + (task ? `module=${task.item.property?.module}；type=${task.item.type}；headOffset=${Number(task.item.headOffset) || 0} 毫秒\nreportUrl=${task.defaults.reportUrl ? '存在' : '缺少'}；fid=${task.defaults.fid ? '存在' : '缺少'}；clazzId=${task.defaults.clazzId ? '存在' : '缺少'}；userid=${task.defaults.userid ? '存在' : '缺少'}；页面=${sameChapter(task) ? '有效' : '已变化'}` : '没有识别到 mArg 视频任务。'));
+    log(`版本 0.7.0；同源 XHR；任务数 ${tasks.length}；状态 ${active ? '运行' : inFlight ? '取消中' : '空闲'}\n` + (task ? `module=${task.item.property?.module}；type=${task.item.type}；headOffset=${Number(task.item.headOffset) || 0} 毫秒\nreportUrl=${task.defaults.reportUrl ? '存在' : '缺少'}；fid=${task.defaults.fid ? '存在' : '缺少'}；clazzId=${task.defaults.clazzId ? '存在' : '缺少'}；userid=${task.defaults.userid ? '存在' : '缺少'}；页面=${sameChapter(task) ? '有效' : '已变化'}` : '没有识别到 mArg 视频任务。'));
   });
   window.addEventListener('pagehide',() => stop());
   setTimeout(scan,1000);
@@ -868,7 +868,7 @@
       let handle,settled=false,watchdog;
       const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(watchdog);requests.delete(handle);fn(value)};
       handle=GM_xmlhttpRequest({method:'POST',url:'https://lyck6.cn/scriptService/api/autoFreeAnswer',anonymous:true,redirect:'error',
-        headers:{'Content-Type':'application/json;charset=utf-8',Version:'0.6.8'},
+        headers:{'Content-Type':'application/json;charset=utf-8',Version:'0.7.0'},
         data:JSON.stringify({question:q.text,options:q.options.map(o=>o.text),type:({single:0,multiple:1,completion:2,judgement:3})[q.type]}),timeout:15000,
         onload:r=>{try{
           if(r.finalUrl&&new URL(r.finalUrl).href!=='https://lyck6.cn/scriptService/api/autoFreeAnswer')throw new Error('题库发生重定向');
@@ -1747,7 +1747,7 @@ THE SOFTWARE.
   if(!bridge?.media||!bridge.quiz||!root)return;
   const section=root.querySelector('section'),panel=document.createElement('div');
   panel.id='cx-flow';panel.style.cssText='padding:8px 0;border-bottom:1px solid #ddd;margin-bottom:8px';
-  panel.innerHTML='<b>自动连续学习 · 0.6.8</b><small id="flow-status">等待课程加载……</small><label><input id="flow-auto" type="checkbox" style="width:auto">进入本课程自动运行</label><label style="display:block"><input id="flow-background" type="checkbox" style="width:auto">允许切换网页后继续播放</label><div><button id="flow-start">开启连续学习</button><button id="flow-stop">停止全部</button><button id="flow-collapse">收起面板</button></div><small>自动识别视频、视频内问答和章节测验，确认平台完成后切换。后台播放需将课程网站加入浏览器“始终保持活动”列表。</small><details id="flow-advanced"><summary>高级音视频设置</summary><label>音视频方式<select id="flow-media-mode"><option value="native">实际播放（推荐）</option><option value="hybrid">先尝试上报，未通过则实际播放</option><option value="protocol">仅尝试模拟上报（实验）</option></select></label></details>';
+  panel.innerHTML='<b>自动连续学习 · 0.7.0</b><small id="flow-status">等待课程加载……</small><label><input id="flow-auto" type="checkbox" style="width:auto">进入本课程自动运行</label><label style="display:block"><input id="flow-background" type="checkbox" style="width:auto">允许切换网页后继续播放</label><div><button id="flow-start">开启连续学习</button><button id="flow-stop">停止全部</button><button id="flow-collapse">收起面板</button></div><small>自动识别视频、视频内问答和章节测验，确认平台完成后切换。后台播放需将课程网站加入浏览器“始终保持活动”列表。</small><details id="flow-advanced"><summary>高级音视频设置</summary><label>音视频方式<select id="flow-media-mode"><option value="native">实际播放（推荐）</option><option value="hybrid">先尝试上报，未通过则实际播放</option><option value="protocol">仅尝试模拟上报（实验）</option></select></label></details><details id="flow-log-box"><summary>运行记录</summary><pre id="flow-log"></pre></details>';
   section.prepend(panel);
   const el=id=>root.getElementById(id);
   el('flow-background').checked=bridge.media.background?.enabled()!==false;
@@ -1773,6 +1773,18 @@ THE SOFTWARE.
   const observed=new Map();
   const done=new Set(Array.isArray(saved?.done)?saved.done:[]);
   let lastMessage='';
+  const MAX_FAILURES=3,NO_RETRY=/连续学习已停止|另一个标签页已接管|尚未自动适配|自动测验已关闭|跨源/,recovered=new Set(),unverified=new Set(),logKey='cx-flow-log:'+scope,reloadKey='cx-flow-reloads:'+scope;
+  let failures=0;
+  const logEntries=[];
+  try{const savedLog=typeof GM_getValue==='function'?GM_getValue(logKey,[]):[];if(Array.isArray(savedLog))logEntries.push(...savedLog.slice(-30));}catch{}
+  function renderLog(){const box=el('flow-log');if(box)box.textContent=logEntries.slice(-10).map(e=>`${e.t} ${e.m}（章节 ${e.chapter||'-'}／任务 ${e.card||'-'}／目录 ${e.dir}${e.filtered?' 已筛选':''}）`).join('\n');}
+  function record(message){
+    let snapshot=null;try{snapshot=cardSnapshot()}catch{}
+    logEntries.push({t:new Date().toLocaleTimeString(),m:String(message||''),chapter:snapshot?.chapter||'',card:snapshot?.cardid||'',dir:document.querySelectorAll('[id^="cur"]').length,filtered:Boolean(document.getElementById('searchChapterListByName')?.value.trim())});
+    if(logEntries.length>30)logEntries.shift();
+    if(typeof GM_setValue==='function')try{GM_setValue(logKey,logEntries)}catch{}
+    renderLog();
+  }
   function persist(){try{sessionStorage.setItem(storeKey,JSON.stringify({enabled,done:[...done].slice(-1000)}))}catch{}}
   function status(text,nextPhase=phase){phase=nextPhase;lastMessage=text;el('flow-status').textContent=text;el('flow-start').disabled=enabled;el('flow-media-mode').disabled=enabled;}
   function assertRun(id){if(!enabled||id!==runId||disposed)throw new Error('连续学习已停止');if(leaseLost)throw new Error('同课程另一个标签页已接管，当前页已停止');}
@@ -1868,6 +1880,18 @@ THE SOFTWARE.
     throw new Error('页面或任务状态等待超时，请检查平台提示后继续');
   }
   function chapterPassed(chapter){return Boolean(document.getElementById('cur'+chapter)?.querySelector('.icon_Completed'));}
+  async function waitForFresh(oldDoc,before,id){
+    try{return await waitFor(()=>{const s=cardSnapshot();return s&&s.key===before.key&&s.card.doc!==oldDoc?s:null},id,12000);}
+    catch(e){
+      assertRun(id);
+      const src=before.frame.getAttribute('src');
+      if(!/等待超时/.test(e.message)||!src||recovered.has(before.key))throw e;
+      recovered.add(before.key);record('章节内容框架空白，重新加载章节内容');
+      status('章节内容框架空白，正在重新加载章节内容……','recovering');
+      before.frame.src=src;
+      return await waitFor(()=>{const s=cardSnapshot();return s&&s.key===before.key&&s.card.doc!==oldDoc?s:null},id,20000);
+    }
+  }
   async function reloadAndVerify(before,id){
     if(chapterPassed(before.chapter))return true;
     const current=cardSnapshot();
@@ -1877,15 +1901,13 @@ THE SOFTWARE.
       mutationGuard(id);status('核对平台保存的任务状态……','confirming');
       const oldDoc=cardSnapshot()?.card.doc||before.card.doc;
       before.frame.contentWindow.location.reload();
-      const fresh=await waitFor(()=>{
-        const s=cardSnapshot();
-        return s&&s.key===before.key&&s.card.doc!==oldDoc?s:null;
-      },id);
+      const fresh=await waitForFresh(oldDoc,before,id);
       const targetIds=new Set(before.jobs.filter(j=>j.required).map(j=>j.id));
       const matched=fresh.jobs.filter(j=>targetIds.has(j.id));
-      if(chapterPassed(before.chapter)||(targetIds.size>0&&matched.length===targetIds.size&&matched.every(j=>j.passed)))return true;
+      if(chapterPassed(before.chapter)||(targetIds.size>0&&matched.length===targetIds.size&&matched.every(j=>j.passed))){unverified.delete(before.key);return true;}
       if(attempt===0)await rest(3000,id);
     }
+    unverified.add(before.key);
     throw new Error('平台尚未确认任务完成；请检查提交确认或验证提示');
   }
   async function navigateTab(tab,id){
@@ -1896,12 +1918,39 @@ THE SOFTWARE.
     else tab.click();
     return waitFor(()=>{const s=cardSnapshot();return s?.cardid===target?s:null},id);
   }
+  const directoryChapters=()=>[...document.querySelectorAll('[id^="cur"]')].filter(c=>/^cur\d+$/.test(c.id)&&c.querySelector('[onclick^="getTeacherAjax"]'));
+  function clearDirectoryFilter(){
+    const box=document.getElementById('searchChapterListByName');
+    if(!box||!box.value)return false;
+    box.value='';
+    const view=box.ownerDocument?.defaultView||unsafeWindow;
+    for(const type of ['input','change','keyup']){try{box.dispatchEvent(new view.Event(type,{bubbles:true}))}catch{}}
+    return true;
+  }
+  async function revealMoreChapters(id){
+    // 目录滚动时才会加载后续章节，判定“全部完成”前先尝试把剩余条目加载出来。
+    const first=document.querySelector('[id^="cur"]');if(!first)return false;
+    let box=first.parentElement,scrolled=false;
+    for(let depth=0;box&&depth<6;depth++,box=box.parentElement){
+      let scrollable=false;
+      try{scrollable=box.scrollHeight>box.clientHeight+8}catch{}
+      if(scrollable){try{box.scrollTop=box.scrollHeight;scrolled=true}catch{}break;}
+    }
+    if(!scrolled)return false;
+    const before=directoryChapters().length;await rest(1200,id);
+    return directoryChapters().length>before;
+  }
   async function nextFrom(snapshot,id){
     done.add(snapshot.key);persist();
     const other=snapshot.tabs.find(t=>!done.has(`${snapshot.chapter}:${t.getAttribute('cardid')}`));
     if(other){await navigateTab(other,id);return true;}
-    const chapters=[...document.querySelectorAll('[id^="cur"]')].filter(c=>/^cur\d+$/.test(c.id)&&c.querySelector('[onclick^="getTeacherAjax"]'));
-    const index=chapters.findIndex(c=>c.id==='cur'+snapshot.chapter);
+    let chapters=directoryChapters();
+    let index=chapters.findIndex(c=>c.id==='cur'+snapshot.chapter);
+    if(index<0&&clearDirectoryFilter()){
+      status('目录未包含当前章节，正在恢复完整目录……','navigating');
+      await rest(1200,id);
+      chapters=directoryChapters();index=chapters.findIndex(c=>c.id==='cur'+snapshot.chapter);
+    }
     const filtered=Boolean(document.getElementById('searchChapterListByName')?.value.trim());
     if(index<0||filtered){
       const button=document.getElementById('prevNextFocusNext');
@@ -1911,7 +1960,11 @@ THE SOFTWARE.
       await waitFor(()=>{const s=cardSnapshot();return s?.chapter&&s.chapter!==snapshot.chapter?s:null;},id);
       return true;
     }
-    const next=chapters.slice(index+1).find(c=>!c.querySelector('.icon_Completed'));
+    let next=chapters.slice(index+1).find(c=>!c.querySelector('.icon_Completed'));
+    if(!next&&await revealMoreChapters(id)){
+      chapters=directoryChapters();index=chapters.findIndex(c=>c.id==='cur'+snapshot.chapter);
+      next=index<0?null:chapters.slice(index+1).find(c=>!c.querySelector('.icon_Completed'));
+    }
     if(!next){enabled=false;persist();status('当前章节及后续可见章节已处理完毕。','finished');return false;}
     const link=next.querySelector('[onclick^="getTeacherAjax"]');
     if(!link)throw new Error('下一章节没有可用的导航控件');
@@ -1967,7 +2020,11 @@ THE SOFTWARE.
     assertRun(id);await ready(id);
     const pending=snapshot.jobs.filter(j=>j.required&&!j.passed);
     if(done.has(snapshot.key)&&pending.length)done.delete(snapshot.key);
-    if(!pending.length)return nextFrom(snapshot,id);
+    if(!pending.length){
+      // 任务记录消失时不能当作已完成：先按原任务重新核对平台状态。
+      if(unverified.has(snapshot.key))await reloadAndVerify(snapshot,id);
+      return nextFrom(snapshot,id);
+    }
     if(!snapshot.tabs.length)throw new Error('连续学习需要课程学习页的任务与章节导航');
     const unsupported=pending.find(j=>!['video','audio','insertvideo','insertaudio','work','workid'].includes(j.kind));
     if(unsupported)throw new Error(`当前任务类型 ${unsupported.kind||'未知'} 尚未自动适配，请手动完成后继续`);
@@ -2018,18 +2075,41 @@ THE SOFTWARE.
   function pause(message){
     enabled=false;runId++;persist();bridge.media.stop();bridge.quiz.stop();status('已暂停：'+message,'paused');
   }
+  function recoverPage(message){
+    let used=0;try{used=Number(sessionStorage.getItem(reloadKey)||0)||0}catch{}
+    if(used<2&&/超时|空白|框架|尚未确认|未就绪/.test(message)&&/\/studentstudy\/?$/.test(location.pathname)&&typeof unsafeWindow.location?.reload==='function'){
+      try{sessionStorage.setItem(reloadKey,String(used+1))}catch{}
+      record('连续重试仍失败，整页重新加载后继续');
+      navigating=true;persist();status('连续重试仍失败，正在整页重新加载后继续……','recovering');
+      try{unsafeWindow.location.reload();return true}catch{}
+    }
+    return false;
+  }
   async function run(){
     if(running||navigating||!enabled)return;
     running=true;leaseLost=false;const id=++runId;
     try{
       const execute=async()=>{
         while(enabled&&id===runId){
-          status('自动识别当前任务……','detecting');await ready(id);
-          const snapshot=await waitFor(cardSnapshot,id,45000);
-          // A stable snapshot avoids treating the initial empty iframe as an empty card.
-          await rest(300,id);const stable=cardSnapshot();if(!stable||stable.key!==snapshot.key)continue;
-          if(!await processCard(stable,id))break;
-          await rest(800,id);
+          try{
+            status('自动识别当前任务……','detecting');await ready(id);
+            const snapshot=await waitFor(cardSnapshot,id,45000);
+            // A stable snapshot avoids treating the initial empty iframe as an empty card.
+            await rest(300,id);const stable=cardSnapshot();if(!stable||stable.key!==snapshot.key)continue;
+            if(!await processCard(stable,id))break;
+            failures=0;try{sessionStorage.removeItem(reloadKey)}catch{}
+            await rest(800,id);
+          }catch(e){
+            if(!enabled||id!==runId||disposed)break;
+            record(e.message);
+            if(NO_RETRY.test(e.message)){pause(e.message);break;}
+            failures++;
+            if(failures>MAX_FAILURES){if(!recoverPage(e.message))pause(`${e.message}（已自动重试 ${MAX_FAILURES} 次）`);break;}
+            const backoff=Math.min(60000,5000*failures);
+            bridge.media.stop();bridge.quiz.stop();
+            status(`遇到问题，${backoff/1000} 秒后自动重试（${failures}/${MAX_FAILURES}）：${e.message}`,'retrying');
+            await rest(backoff,id);
+          }
         }
       };
       const locks=typeof navigator!=='undefined'?navigator.locks:null;
@@ -2045,13 +2125,13 @@ THE SOFTWARE.
   function start(){
     if(enabled)return;
     if(!document.querySelector('li[id^="dct"][cardid]')&&!document.getElementById('iframe')){status('请在课程学习页开启连续学习。');return;}
-    enabled=true;persist();status('连续学习已开启，正在识别……');
+    enabled=true;failures=0;persist();record('连续学习已开启');status('连续学习已开启，正在识别……');
     if(!running)void run();
   }
   function stop(){
     enabled=false;navigating=false;runId++;el('flow-auto').checked=false;
     if(typeof GM_setValue==='function')GM_setValue(autoKey,false);
-    persist();bridge.media.stop();bridge.quiz.stop();releaseLease();status('已停止全部自动操作；已关闭本课程自动启动。','stopped');
+    persist();bridge.media.stop();bridge.quiz.stop();releaseLease();record('用户停止全部自动操作');status('已停止全部自动操作；已关闭本课程自动启动。','stopped');
   }
   el('flow-start').addEventListener('click',start);
   const mediaStateChanged=()=>{
@@ -2079,8 +2159,9 @@ THE SOFTWARE.
     collapsed=!collapsed;for(const child of section.children)if(child!==panel)child.style.display=collapsed?'none':'';
     el('flow-advanced').style.display=collapsed?'none':'';el('flow-collapse').textContent=collapsed?'展开面板':'收起面板';
   });
-  bridge.flow={start,stop,state:()=>({enabled,running,navigating,phase,message:lastMessage})};
+  bridge.flow={start,stop,state:()=>({enabled,running,navigating,phase,message:lastMessage,failures})};
   observeDocuments();
+  renderLog();
   const observationPoll=typeof setInterval==='function'?setInterval(()=>{observeDocuments();if(enabled&&!running&&!navigating&&phase==='standby')void run();},5000):null;
   window.addEventListener('pagehide',()=>{
     root.removeEventListener?.('cx-media-state',mediaStateChanged);

@@ -1,10 +1,10 @@
 {
-  "version": "0.6.8",
+  "version": "0.7.0",
   "allPassed": true,
-  "scenarioCount": 167,
+  "scenarioCount": 170,
   "artifact": {
-    "bytes": 143859,
-    "sha256": "fbe738be34c51f83c1028835e20a8ac73729c55dd4eb0a53ff9805adf557762d"
+    "bytes": 149014,
+    "sha256": "4fbdb3f86463a197fdf9ee65830df93cbce5200cd084377c0e0962c41606d1de"
   },
   "suites": [
     {
@@ -196,15 +196,15 @@
         "a filtered directory cannot skip chapters or falsely finish; navigation uses the platform Next section control",
         "completion changing the current directory class does not lose its position",
         "a Next section control belonging to another chapter is never clicked",
-        "a stalled native Next section action pauses after one click without guessing destination URLs",
+        "a stalled native Next section action retries a bounded number of times and never guesses destination URLs",
         "missing quiz answers pause without advancing",
-        "successful API response without persisted completion cannot advance or rerun indefinitely",
+        "successful API response without persisted completion retries a bounded number of times and never advances",
         "stop cancels both modules and stale completion cannot navigate",
         "per-tab persisted state resumes after refresh without repeating completed media",
         "unsupported task pauses explicitly instead of skipping",
         "disappearing task records are not mistaken for persisted completion",
-        "blocked navigation pauses after one click instead of looping",
-        "platform refusal stops without retries or next-task navigation",
+        "blocked navigation retries a bounded number of times instead of looping forever",
+        "platform refusal retries a bounded number of times without actual playback or next-task navigation",
         "terminal unaccepted simulation falls back once to actual playback and verifies platform state",
         "native mode uses actual playback for every new media task",
         "protocol-only mode does not start actual playback after unaccepted simulation",
@@ -214,12 +214,15 @@
         "platform task and chapter functions are called when page-defined navigation is available",
         "stalled chapter content falls back once to same-course full navigation with enabled session preserved",
         "immediate stop/resume waits for the old run to exit and then starts one new run",
-        "manual task change cannot cause an old completion to reload a different task",
+        "manual task change re-detects, finishes the new task, returns to the unfinished one and keeps going",
         "entering the course automatically runs native playback without start clicks; stop disables persistent autostart",
         "transient native playback failure retries before moving to later tasks",
         "media and quiz jobs on the same card are processed serially and verified together",
         "visible platform verification waits and resumes automatically after the mask disappears",
-        "an unavailable Web Lock leaves the second tab idle; the lock holder alone executes tasks"
+        "an unavailable Web Lock leaves the second tab idle; the lock holder alone executes tasks",
+        "a directory hidden by a leftover search filter is restored before navigating to the next chapter",
+        "a chapter frame that comes back blank after verification is reloaded once instead of stalling the run",
+        "failures are written to the persistent run log that the panel shows"
       ]
     },
     {
