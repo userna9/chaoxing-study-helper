@@ -6,7 +6,8 @@ function assemble(){
  let media=insert(read('src/progress-media.js'),'  /* BACKGROUND PLAYBACK MODULE */','src/background-module.js').trimEnd();
  let quiz=read('src/quiz-module.js');
  for(const [marker,file]of [['AI FALLBACK MODULE','ai-module.js'],['FONT COVERAGE MODULE','font-module.js'],['FONT IMAGE MODULE','font-image-module.js'],['OCS FONT HELPERS','vendor/ocs-font-helpers.js']])quiz=insert(quiz,'  /* '+marker+' */','src/'+file);
- const result=[media,quiz.trimEnd(),read('src/flow-module.js').trimEnd(),read('src/quiz-auto.js').trimEnd()].join('\n')+'\n';
+ const ui=read('src/ui-module.js').replace('/* PANEL STYLES */',()=>JSON.stringify(read('src/panel.css')));
+ const result=[media,quiz.trimEnd(),read('src/flow-module.js').trimEnd(),read('src/quiz-auto.js').trimEnd(),ui.trimEnd()].join('\n')+'\n';
  return result.replaceAll('__VERSION__',pkg.version);
 }
 const target=path.join(root,'dist/chaoxing-study-helper.user.js'),output=assemble();

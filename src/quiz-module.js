@@ -501,6 +501,8 @@
   window.addEventListener('pagehide',stopQuiz,{once:true});
   const bridge=host.__cxRuntime ||= {};
   bridge.quiz={
+    view:()=>({found:Boolean(quiz),busy,total:quiz?.questions.length||0,matched:(quiz?.questions||[]).filter(q=>{try{planAnswer(q,q.editor?.value);return true}catch{return false}}).length,submitted:quiz?journal(quiz).hit:false}),
+    connection:()=>ai?.summary?.()||{enabled:false,configured:false,provider:'未配置'},
     inspect:()=>{
       let found;
       const signature=text=>{let hash=2166136261;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return text.length+':'+(hash>>>0);};

@@ -12,16 +12,22 @@
   const scope=(p.get('courseId')||p.get('courseid')||'')+':'+(p.get('clazzid')||p.get('classId')||'');
   const preference='cx-quiz-auto:'+scope,flowPreference='cx-flow-auto:'+scope;
   let enabled=typeof GM_getValue==='function'?GM_getValue(preference,true)!==false:true;
+  const pauseKey='cx-quiz-paused:'+scope;
+  let manuallyPaused=false;try{manuallyPaused=typeof sessionStorage!=='undefined'&&sessionStorage.getItem(pauseKey)==='1'}catch{}
+  function rememberPause(){try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(pauseKey,manuallyPaused?'1':'0')}catch{}}
   let disposed=false,running=false,timer=null,epoch=0,lastAttempt='';
   field.checked=enabled;
   const status=text=>label.textContent=text;
   function notify(){if(disposed||timer!==null)return;timer=setTimeout(()=>{timer=null;void detect()},500);}
   function stop(){enabled=false;epoch++;field.checked=false;if(typeof GM_setValue==='function')GM_setValue(preference,false);bridge.quiz.stop();if(course&&bridge.flow?.state().enabled)bridge.flow.stop();status('自动测验已停止。');}
-  function enable(){enabled=true;field.checked=true;lastAttempt='';if(typeof GM_setValue==='function')GM_setValue(preference,true);if(course)bridge.flow?.start();notify();}
+  function enable(){manuallyPaused=false;rememberPause();enabled=true;field.checked=true;lastAttempt='';if(typeof GM_setValue==='function')GM_setValue(preference,true);if(course)bridge.flow?.start();notify();}
+  function pause(){manuallyPaused=true;rememberPause();epoch++;bridge.quiz.stop();status('测验已暂停，点击继续后恢复。');}
+  function resume(){manuallyPaused=false;rememberPause();lastAttempt='';notify();}
   async function detect(){
-    if(disposed||!enabled||running)return;
+    if(disposed||!enabled||manuallyPaused||running)return;
     if(!course&&!chapterWork){status('当前不是课程内章节测验，保留手动操作。');return;}
     const flow=bridge.flow?.state();
+    if(course&&(flow?.userPaused||flow?.phase==='user-paused')){status('学习已暂停，自动测验等待继续。');return;}
     if(course&&((typeof GM_getValue==='function'&&GM_getValue(flowPreference,true)===false)||flow?.phase==='stopped')){status('连续学习已停止，自动测验保持停止。');return;}
     const state=bridge.quiz.inspect();
     if(!state.found){status('自动等待章节测验加载……');return;}
@@ -54,7 +60,7 @@
   root.getElementById('flow-stop')?.addEventListener('click',stop);
   root.getElementById('flow-start')?.addEventListener('click',()=>{if(!enabled)enable();else notify()});
   root.getElementById('flow-auto')?.addEventListener('change',event=>event.target.checked?enable():stop());
-  bridge.quiz.auto={notify,enable,stop,state:()=>({enabled,running,message:label.textContent})};
+  bridge.quiz.auto={notify,enable,stop,pause,resume,state:()=>({enabled,running,paused:manuallyPaused,message:label.textContent})};
   const poll=setInterval(notify,2000);
   window.addEventListener('pagehide',()=>{disposed=true;epoch++;clearTimeout(timer);clearInterval(poll);root.removeEventListener('cx-quiz-source-change',notify);},{once:true});
   status(enabled?'自动检测已启用，等待题目加载……':'自动测验已关闭。');notify();

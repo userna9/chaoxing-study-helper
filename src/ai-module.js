@@ -1,4 +1,19 @@
   // Chat Completions adapter. Kept inside the userscript closure; no key is exposed on the page bridge.
+  // Domestic providers that expose Bearer-authenticated Chat Completions endpoints; `site` is where the key is created.
+  const AI_PROVIDERS=[
+    {id:'ark',name:'火山方舟（豆包）',site:'https://console.volcengine.com/ark',endpoint:'https://ark.cn-beijing.volces.com/api/v3/chat/completions',model:'方舟 Model ID 或 ep-… 接入点 ID'},
+    {id:'bailian',name:'阿里云百炼（通义千问）',site:'https://bailian.console.aliyun.com',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',model:'qwen-plus'},
+    {id:'deepseek',name:'DeepSeek',site:'https://platform.deepseek.com',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat'},
+    {id:'zhipu',name:'智谱 GLM',site:'https://open.bigmodel.cn',endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions',model:'glm-4-flash'},
+    {id:'kimi',name:'月之暗面 Kimi',site:'https://platform.moonshot.cn',endpoint:'https://api.moonshot.cn/v1/chat/completions',model:'kimi-k2.5'},
+    {id:'siliconflow',name:'硅基流动 SiliconFlow',site:'https://cloud.siliconflow.cn',endpoint:'https://api.siliconflow.cn/v1/chat/completions',model:'Qwen/Qwen2.5-7B-Instruct'},
+    {id:'qianfan',name:'百度千帆（文心）',site:'https://console.bce.baidu.com/qianfan',endpoint:'https://qianfan.baidubce.com/v2/chat/completions',model:'ernie-4.5-turbo-128k'},
+    {id:'hunyuan',name:'腾讯混元',site:'https://console.cloud.tencent.com/hunyuan',endpoint:'https://api.hunyuan.cloud.tencent.com/v1/chat/completions',model:'hunyuan-turbos-latest'},
+    {id:'minimax',name:'MiniMax',site:'https://platform.minimaxi.com',endpoint:'https://api.minimaxi.com/v1/chat/completions',model:'MiniMax-M2.7'},
+    {id:'stepfun',name:'阶跃星辰 StepFun',site:'https://platform.stepfun.com',endpoint:'https://api.stepfun.com/v1/chat/completions',model:'step-3.7-flash'},
+    {id:'baichuan',name:'百川智能',site:'https://platform.baichuan-ai.com',endpoint:'https://api.baichuan-ai.com/v1/chat/completions',model:'Baichuan4'},
+    {id:'spark',name:'讯飞星火',site:'https://console.xfyun.cn/services/cbm',endpoint:'https://spark-api-open.xf-yun.com/v1/chat/completions',model:'pro（密钥填控制台的 APIPassword）'}
+  ];
   function createAiFallback({root,document,getValue,setValue,request,requests,note,validate,isBusy,setBusy,getEpoch,onChanged=()=>{}}){
     const configKey='cx-ai-settings-v1',secretKey='cx-ai-key-v1',connectionKey='cx-ai-connection-v2';
     const savedConnection=getValue(connectionKey,null),hasConnection=savedConnection!==null;
@@ -39,6 +54,7 @@
       persistenceVerified=true;storageWarning='';
     }
     if(!hasConnection&&secret&&keyOrigin){try{persistConnection(config,secret,keyOrigin)}catch(e){storageWarning=e.message;}}
+    function providerFor(value){try{const address=endpoint(value);return AI_PROVIDERS.find(p=>p.endpoint===address)}catch{return null}}
     function render(){
       if(!ui)return;
       field('ai-enabled').checked=config.enabled;field('ai-endpoint').value=config.endpoint;field('ai-model').value=config.model;
@@ -46,6 +62,12 @@
       field('ai-vision').checked=config.vision;
       field('ai-status').textContent=config.enabled?'已启用 AI 兜底；未命中题库时调用已保存接口。':'AI 兜底未启用。';
       field('ai-key-status').textContent=storageWarning||(secret?(persistenceVerified?'密钥已持久保存并已读取确认；刷新、切换章节后自动加载。留空保存会保留密钥。':'已读取旧版密钥；请保存配置以核对持久存储。'):'尚未保存密钥；本机无密钥服务可留空。');
+      const provider=providerFor(config.endpoint),selected=provider?.id||'custom';
+      const selectedOption=[...field('ai-provider').options].find(option=>option.value===selected);if(selectedOption)selectedOption.selected=true;
+      field('ai-model').placeholder=provider?.model||'服务商提供的模型 ID';
+      field('ai-key-preserved').hidden=!secret;field('ai-key-slot').hidden=Boolean(secret);
+      field('ai-key-status').className=storageWarning?'warning':secret?'saved':'';
+      if(!provider&&config.endpoint)field('ai-advanced').open=true;
     }
     function save(value,newSecret){
       const candidate={enabled:value.enabled===true,endpoint:String(value.endpoint||'').trim(),model:String(value.model||'').trim(),jsonMode:value.jsonMode===true,vision:value.vision===true,minConfidence:Number(value.minConfidence),timeout:Number(value.timeout)};
@@ -147,33 +169,60 @@
     if(root&&document){
       const detail=document.createElement('details');detail.id='cx-ai';detail.innerHTML='<summary><b>AI 答题兜底</b></summary>';
       const settingsHost=document.createElement('div'),privateRoot=settingsHost.attachShadow({mode:'closed'});detail.append(settingsHost);
-      privateRoot.innerHTML=`<style>:host{display:block;font:13px/1.6 system-ui;color:#222}input,button{font:inherit;box-sizing:border-box;padding:5px;margin:4px 0}small{display:block;color:#666}button{margin-right:6px}</style><div id="ai-settings">
-        <small id="ai-status"></small><label><input id="ai-enabled" type="checkbox" style="width:auto">启用 AI 兜底</label>
-        <label style="display:block">API 地址<input id="ai-endpoint" type="url" style="width:100%" placeholder="https://你的接口地址/v1/chat/completions"></label>
-        <label style="display:block">模型名称<input id="ai-model" style="width:100%" placeholder="服务商提供的模型 ID"></label>
-        <button id="ai-doubao">填入豆包接口地址</button><small>豆包模型请填火山方舟控制台的 Model ID 或 ep-… 接入点 ID。</small>
-        <div id="ai-key-slot"></div><small id="ai-key-status"></small>
-        <label style="display:block"><input id="ai-json" type="checkbox" style="width:auto">启用 JSON 模式（接口支持时勾选）</label>
-        <label style="display:block"><input id="ai-vision" type="checkbox" style="width:auto">启用图片题和字形兜底（需视觉模型）</label><small>启用后，题目图片及无法还原字体的题干、选项渲染图会发送到已配置的 AI 接口；不截取整页或账号信息，不发送到第三方题库。默认关闭。</small>
-        <label>最低置信度<input id="ai-confidence" type="number" min="0" max="1" step="0.05" style="width:65px"></label>
-        <label>超时秒<input id="ai-timeout" type="number" min="5" max="180" style="width:65px"></label>
-        <small>使用 Bearer 认证的 Chat Completions 兼容接口。保存并启用后，未匹配的题干、选项、题型会发送到你填写的接口。API 按服务商规则计费；模型置信度不代表正确率。</small>
-        <button id="ai-save">保存配置</button><button id="ai-test">测试接口</button><button id="ai-forget">清除密钥</button>
-        <small>测试仅发送“1+1”样例题，不填写或提交课程答案。密钥保存在油猴脚本存储中，保存后输入框清空。</small></div>`;
+      privateRoot.innerHTML=`<style>
+        :host{display:block;height:100%;font:12px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;color:#465671;color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}input,button,select{font:inherit}button{cursor:pointer}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:not-allowed}button,input,select,summary{outline:none}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #3264df55;outline-offset:2px}
+        #ai-settings{display:flex;flex-direction:column;height:100%;min-height:0}.fields{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d8e0ec transparent;padding:0 1px 10px}small{display:block;color:#7b889d;font-size:10px;line-height:1.8}label.field{display:block;font-size:12px;margin:12px 0;color:#5f6e85}label.field input,label.field select{display:block;width:100%;padding:8px 10px;border:1px solid #dfe5ef;border-radius:7px;background:#fcfdff;font-size:12px;color:#40516e;min-height:36px;margin-top:6px}input::placeholder{color:#96a2b5}label.field input:focus,select:focus{border-color:#88a7ed}button{border:1px solid #dce4f0;border-radius:7px;background:#f8faff;padding:6px 9px;color:#5d739b;font-size:11px;margin:4px 5px 4px 0}.row{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:12px 0;border-bottom:1px solid #edf0f5}.row label{cursor:pointer;flex:1}.row strong{font-size:12px;font-weight:500;display:block}.row small{font-size:10px;margin-top:2px}.switch{appearance:none;-webkit-appearance:none;width:29px;height:17px;border:0;border-radius:14px;background:#dce2ec;position:relative;cursor:pointer;flex-shrink:0;padding:0;margin:0}.switch::before{content:"";position:absolute;width:13px;height:13px;border-radius:50%;top:2px;left:2px;background:#fff;box-shadow:0 1px 2px #0002;transition:transform .15s}.switch:checked{background:#527ce2}.switch:checked::before{transform:translateX(12px)}
+        #ai-status{font-size:11px;margin:6px 0 0;color:#647992}#ai-key-preserved{border:1px solid #dfe5ef;border-radius:7px;padding:5px 10px;display:flex;align-items:center;justify-content:space-between;height:36px;background:#fcfdff}#ai-key-preserved span{letter-spacing:2px;color:#8b9bb6}#ai-key-preserved button{border:0;background:transparent;padding:3px;margin:0;color:#6586c4}#ai-key-status{margin:7px 0}.saved{color:#26836a!important}.warning{color:#a66a16!important}details{border-top:1px solid #edf0f5;padding:10px 0}summary{cursor:pointer;font-size:11px;color:#7b889d}a{color:#4c72ba;text-decoration:none}a:hover{text-decoration:underline}#ai-provider-list>div{padding:9px 0;border-bottom:1px solid #edf0f5}#ai-provider-list small{font-size:10px}.actions{border-top:1px solid #e7ebf1;padding:12px 0 9px;flex-shrink:0;background:#fff}.actions button{width:100%;min-height:36px;background:#3264df;border:0;border-radius:8px;color:#fff;margin:0;font-size:12px}.actions button:hover{background:#2554cb}.actions small{font-size:10px;text-align:center;margin-top:8px}#ai-feedback{white-space:pre-wrap;color:#71829e}#ai-forget{color:#a26660}#ai-confidence,#ai-timeout{max-width:100%}@media(prefers-reduced-motion:reduce){*::before{transition:none}}
+      </style><div id="ai-settings"><div class="fields">
+        <small id="ai-status"></small><div class="row"><label for="ai-enabled"><strong>启用 AI 答题</strong><small>题库没有匹配时使用已保存的连接</small></label><input id="ai-enabled" class="switch" role="switch" type="checkbox"></div>
+        <label class="field">服务商<select id="ai-provider" aria-label="服务商"><option value="custom">自定义兼容接口</option></select></label>
+        <label class="field">模型名称<input id="ai-model" placeholder="服务商提供的模型 ID" autocomplete="off"></label>
+        <label class="field">API 密钥</label><div id="ai-key-preserved" hidden><span aria-label="密钥已保存">•••• •••• ••••</span><button id="ai-replace-key">更换</button></div><div id="ai-key-slot"></div><small id="ai-key-status" role="status"></small>
+        <div class="row"><label for="ai-vision"><strong>识别图片题和混淆字形</strong><small>需视觉模型；启用后将本题图片或字形渲染图发送至已配置接口</small></label><input id="ai-vision" class="switch" role="switch" type="checkbox"></div>
+        <details id="ai-advanced"><summary>接口与高级参数</summary><label class="field">API 地址<input id="ai-endpoint" type="url" placeholder="https://你的接口地址/v1/chat/completions" autocomplete="off"></label><div class="row"><label for="ai-json"><strong>JSON 模式</strong><small>仅在服务商支持时开启</small></label><input id="ai-json" class="switch" role="switch" type="checkbox"></div><label class="field">最低置信度<input id="ai-confidence" type="number" min="0" max="1" step="0.05"></label><label class="field">超时秒<input id="ai-timeout" type="number" min="5" max="180"></label><small>模型置信度不代表正确率。API 按服务商规则计费。</small><button id="ai-save">仅保存配置</button><button id="ai-test">测试已保存连接</button><button id="ai-forget">清除密钥</button></details>
+        <div id="ai-providers"></div>
+      </div><div class="actions"><button id="ai-save-test">保存并测试</button><small id="ai-feedback" role="status">测试只发送“1+1”样例题，不填写或提交课程答案。</small></div></div>`;
+      const flexStyle=document.createElement('style');flexStyle.textContent=':host{display:flex;flex-direction:column;min-height:0}#ai-settings{flex:1;height:0;min-height:0}';privateRoot.append(flexStyle);
       root.querySelector('section').append(detail);ui=privateRoot.getElementById('ai-settings');
-      const keyRoot=field('ai-key-slot').attachShadow({mode:'closed'}),label=document.createElement('label');label.textContent='API Key ';keyInput=document.createElement('input');keyInput.type='password';keyInput.autocomplete='off';keyInput.style.cssText='box-sizing:border-box;width:100%;padding:5px';label.append(keyInput);keyRoot.append(label);
-      field('ai-doubao').addEventListener('click',()=>{if(!isBusy()){field('ai-endpoint').value='https://ark.cn-beijing.volces.com/api/v3/chat/completions';field('ai-json').checked=false;note('已填入豆包地址；请填写模型 ID 和密钥后保存。')}});
-      field('ai-save').addEventListener('click',()=>{if(isBusy())return;try{save({enabled:field('ai-enabled').checked,endpoint:field('ai-endpoint').value,model:field('ai-model').value,jsonMode:field('ai-json').checked,vision:field('ai-vision').checked,minConfidence:field('ai-confidence').value,timeout:field('ai-timeout').value},keyInput.value);note('AI 配置已保存。')}catch(e){note(e.message)}});
+      const keyRoot=field('ai-key-slot').attachShadow({mode:'closed'}),label=document.createElement('label');label.textContent='';keyInput=document.createElement('input');keyInput.type='password';keyInput.autocomplete='off';keyInput.placeholder='填写密钥；留空保留已保存的密钥';keyInput.setAttribute('aria-label','API 密钥');keyInput.style.cssText='font:12px/1.7 "Microsoft YaHei UI",sans-serif;box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #dfe5ef;border-radius:7px;background:#fcfdff;color:#40516e;outline-color:#88a7ed';label.append(keyInput);keyRoot.append(label);
+      for(const provider of AI_PROVIDERS){const option=document.createElement('option');option.value=provider.id;option.textContent=provider.name;field('ai-provider').append(option);}
+      function selectProvider(provider){
+        if(isBusy())return;
+        if(provider){field('ai-endpoint').value=provider.endpoint;field('ai-json').checked=false;field('ai-model').placeholder=provider.model;const option=[...field('ai-provider').options].find(option=>option.value===provider.id);if(option)option.selected=true;field('ai-advanced').open=false;field('ai-feedback').textContent='接口地址已自动填入；请填写对应模型和密钥，再保存测试。';}
+        else{field('ai-advanced').open=true;field('ai-feedback').textContent='请在高级参数中填写完整的 Chat Completions 接口地址。';}
+      }
+      field('ai-provider').addEventListener('change',()=>selectProvider(AI_PROVIDERS.find(p=>p.id===field('ai-provider').value)));
+      field('ai-replace-key').addEventListener('click',()=>{if(isBusy())return;field('ai-key-preserved').hidden=true;field('ai-key-slot').hidden=false;keyInput.focus?.();});
+      const providerBox=document.createElement('details');providerBox.innerHTML='<summary>国内主流 AI 平台（点击名称前往控制台）</summary>';
+      const providerList=document.createElement('div');providerList.id='ai-provider-list';
+      const providerNote=document.createElement('small');providerNote.textContent='点击平台名称前往控制台注册并创建 API Key；「填入地址」只填接口地址，模型名称与密钥仍需自行填写。模型以各平台控制台为准。';
+      providerList.append(providerNote);
+      for(const provider of AI_PROVIDERS){
+        const row=document.createElement('div');
+        const link=document.createElement('a');link.href=provider.site;link.target='_blank';link.rel='noopener noreferrer';link.textContent=provider.name;
+        const fill=document.createElement('button');fill.type='button';fill.textContent='填入地址';
+        const hint=document.createElement('small');hint.textContent='模型示例：'+provider.model;
+        fill.addEventListener('click',()=>{if(isBusy())return;selectProvider(provider);note(`已填入${provider.name}接口地址；请填写该平台的模型名称和密钥后保存。`)});
+        row.append(link,fill,hint);providerList.append(row);
+      }
+      providerBox.append(providerList);field('ai-providers').replaceWith(providerBox);
+      function saveUi(){
+        try{save({enabled:field('ai-enabled').checked,endpoint:field('ai-endpoint').value,model:field('ai-model').value,jsonMode:field('ai-json').checked,vision:field('ai-vision').checked,minConfidence:field('ai-confidence').value,timeout:field('ai-timeout').value},keyInput.value);note('AI 配置已保存。');field('ai-feedback').textContent='配置已持久保存；刷新和切换章节后会自动加载。';return true;}catch(e){note(e.message);field('ai-feedback').textContent=e.message;return false;}
+      }
+      field('ai-save').addEventListener('click',()=>{if(!isBusy())saveUi()});
       field('ai-forget').addEventListener('click',()=>{if(!isBusy())try{forget();note('AI 密钥已清除，兜底已关闭。')}catch(e){note(e.message)}});
-      field('ai-test').addEventListener('click',async()=>{
-        if(isBusy())return;const run=getEpoch();setBusy(true);
+      async function testUi(){
+        if(isBusy())return;const run=getEpoch();setBusy(true);field('ai-save-test').textContent='正在测试连接…';field('ai-feedback').textContent='配置已保存，正在使用样例题测试连接。';
         try{
           const q={id:'ai-test',type:'single',text:'1+1等于多少？',options:[{label:'A',text:'1'},{label:'B',text:'2'},{label:'C',text:'3'},{label:'D',text:'4'}]};
           const result=await solve(q,{allowDisabled:true,useCache:false,assertCurrent:()=>{if(run!==getEpoch())throw new Error('AI 测试已停止')}});
           if(result.plan.options?.map(o=>o.label).join('')!=='B')throw new Error('AI 测试返回的样例答案不正确');
           note('AI 接口测试通过；样例答案 B。'+(config.enabled?'已启用课程 AI 兜底。':'课程 AI 兜底仍未启用，请勾选并保存配置。')+'此测试未验证图片能力。');
-        }catch(e){note(e.message)}finally{setBusy(false)}
-      });render();
+          field('ai-feedback').textContent='连接测试通过。'+(config.enabled?'AI 答题已启用。':'AI 答题仍未启用。')+'图片能力未验证。';
+        }catch(e){note(e.message);field('ai-feedback').textContent=e.message+'；已保存的配置仍保留。';}finally{field('ai-save-test').textContent='保存并测试';setBusy(false)}
+      }
+      field('ai-test').addEventListener('click',testUi);
+      field('ai-save-test').addEventListener('click',async()=>{if(!isBusy()&&saveUi())await testUi()});render();
     }
-    return {enabled:()=>config.enabled,visionEnabled:()=>config.enabled&&config.vision,solve,save,forget,setBusy:value=>{if(ui){for(const input of ui.querySelectorAll('input,button'))input.disabled=value;if(keyInput)keyInput.disabled=value;}}};
+    return {enabled:()=>config.enabled,visionEnabled:()=>config.enabled&&config.vision,summary:()=>({enabled:config.enabled,configured:Boolean(config.endpoint&&config.model&&secret),provider:providerFor(config.endpoint)?.name||'自定义接口',persisted:persistenceVerified}),solve,save,forget,setBusy:value=>{if(ui){for(const input of ui.querySelectorAll('input,button,select'))input.disabled=value;if(keyInput)keyInput.disabled=value;}}};
   }

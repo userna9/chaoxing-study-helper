@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通进度协议实验助手
 // @namespace    local.cx.progress.experiment
-// @version      0.7.0
+// @version      0.9.0
 // @description  自动识别视频和章节测验、连续切换、实际播放与可配置 AI 兜底
 // @match        https://*.chaoxing.com/mycourse/studentstudy*
 // @match        https://*.chaoxing.com/mooc-ans/mycourse/studentstudy*
@@ -106,7 +106,7 @@
   root.innerHTML = `<style>
     section{font:13px/1.6 system-ui;background:#fff;color:#222;border:1px solid #ccc;border-radius:10px;padding:14px;width:300px;box-shadow:0 5px 24px #0002}
     b{font-size:15px} select,input,button{font:inherit;margin:5px 0;padding:5px;box-sizing:border-box}select{width:100%}input{width:65px}button{cursor:pointer;margin-right:6px}pre{white-space:pre-wrap;overflow:auto;max-height:160px;font:12px/1.5 system-ui}small{display:block;color:#666}
-  </style><section><b>学习助手 · 0.7.0</b>
+  </style><section><b>学习助手 · 0.9.0</b>
   <small>支持连续学习；完成状态以平台为准。</small>
   <details id="media-advanced"><summary>音视频诊断与实验功能</summary><select id="jobs"><option>等待自动识别</option></select>
   <label>模拟倍率 <input id="rate" type="number" min="1" max="16" value="1"></label>
@@ -354,7 +354,7 @@
   el('jobs').addEventListener('change',showTask);
   el('diagnose').addEventListener('click',() => {
     const task = tasks[Number(el('jobs').value)];
-    log(`版本 0.7.0；同源 XHR；任务数 ${tasks.length}；状态 ${active ? '运行' : inFlight ? '取消中' : '空闲'}\n` + (task ? `module=${task.item.property?.module}；type=${task.item.type}；headOffset=${Number(task.item.headOffset) || 0} 毫秒\nreportUrl=${task.defaults.reportUrl ? '存在' : '缺少'}；fid=${task.defaults.fid ? '存在' : '缺少'}；clazzId=${task.defaults.clazzId ? '存在' : '缺少'}；userid=${task.defaults.userid ? '存在' : '缺少'}；页面=${sameChapter(task) ? '有效' : '已变化'}` : '没有识别到 mArg 视频任务。'));
+    log(`版本 0.9.0；同源 XHR；任务数 ${tasks.length}；状态 ${active ? '运行' : inFlight ? '取消中' : '空闲'}\n` + (task ? `module=${task.item.property?.module}；type=${task.item.type}；headOffset=${Number(task.item.headOffset) || 0} 毫秒\nreportUrl=${task.defaults.reportUrl ? '存在' : '缺少'}；fid=${task.defaults.fid ? '存在' : '缺少'}；clazzId=${task.defaults.clazzId ? '存在' : '缺少'}；userid=${task.defaults.userid ? '存在' : '缺少'}；页面=${sameChapter(task) ? '有效' : '已变化'}` : '没有识别到 mArg 视频任务。'));
   });
   window.addEventListener('pagehide',() => stop());
   setTimeout(scan,1000);
@@ -586,7 +586,7 @@
       }
       try{silence();prepare();tryPlay()}catch{finish(false,'实际播放器暂时不能初始化');}
     }
-    nativeState={promise,finish,waitingForGesture:false,title:task.title};current=task;controls();
+    nativeState={promise,finish,waitingForGesture:false,title:task.title,progress:()=>({time:Number(media.currentTime)||0,duration:Number(media.duration)||0,paused:media.paused===true,inline:inlinePending})};current=task;controls();
     watch=setInterval(()=>{
       try{
         if(!sameChapter(task)){finish(false,'实际播放时章节已切换');return;}
@@ -634,6 +634,14 @@
   const bridge=host.__cxRuntime ||= {};
   bridge.media={
     state:()=>({busy:active||inFlight||Boolean(nativeState),active:active||Boolean(nativeState),waitingForGesture:nativeState?.waitingForGesture===true,title:nativeState?.title||''}),
+    progress:()=>{
+      const task=current||tasks[Number(el('jobs').value)];
+      if(!task||!sameChapter(task))return null;
+      let value=nativeState?.progress();
+      if(!value)try{const node=task.requestWin.document.querySelector('video,audio');if(node)value={time:Number(node.currentTime)||0,duration:Number(node.duration)||0,paused:node.paused===true};}catch{}
+      const duration=Math.max(0,Number(value?.duration)||Number(task.duration||task.item.attDuration)||0);
+      return {title:task.title,type:task.type,time:Math.max(0,Number(value?.time)||0),duration,paused:value?.paused!==false,inline:value?.inline===true,experimental:active};
+    },
     scan:()=>{scan(true);return tasks.map((t,i)=>({index:i,id:String(t.jobid),title:t.title,passed:t.item.isPassed===true,required:t.item.job!==false}));},
     cards:()=>{
       const list=[],visited=new Set();
@@ -868,7 +876,7 @@
       let handle,settled=false,watchdog;
       const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(watchdog);requests.delete(handle);fn(value)};
       handle=GM_xmlhttpRequest({method:'POST',url:'https://lyck6.cn/scriptService/api/autoFreeAnswer',anonymous:true,redirect:'error',
-        headers:{'Content-Type':'application/json;charset=utf-8',Version:'0.7.0'},
+        headers:{'Content-Type':'application/json;charset=utf-8',Version:'0.9.0'},
         data:JSON.stringify({question:q.text,options:q.options.map(o=>o.text),type:({single:0,multiple:1,completion:2,judgement:3})[q.type]}),timeout:15000,
         onload:r=>{try{
           if(r.finalUrl&&new URL(r.finalUrl).href!=='https://lyck6.cn/scriptService/api/autoFreeAnswer')throw new Error('题库发生重定向');
@@ -1167,6 +1175,8 @@
   window.addEventListener('pagehide',stopQuiz,{once:true});
   const bridge=host.__cxRuntime ||= {};
   bridge.quiz={
+    view:()=>({found:Boolean(quiz),busy,total:quiz?.questions.length||0,matched:(quiz?.questions||[]).filter(q=>{try{planAnswer(q,q.editor?.value);return true}catch{return false}}).length,submitted:quiz?journal(quiz).hit:false}),
+    connection:()=>ai?.summary?.()||{enabled:false,configured:false,provider:'未配置'},
     inspect:()=>{
       let found;
       const signature=text=>{let hash=2166136261;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return text.length+':'+(hash>>>0);};
@@ -1202,6 +1212,21 @@
     stop:stopQuiz
   };
   // Chat Completions adapter. Kept inside the userscript closure; no key is exposed on the page bridge.
+  // Domestic providers that expose Bearer-authenticated Chat Completions endpoints; `site` is where the key is created.
+  const AI_PROVIDERS=[
+    {id:'ark',name:'火山方舟（豆包）',site:'https://console.volcengine.com/ark',endpoint:'https://ark.cn-beijing.volces.com/api/v3/chat/completions',model:'方舟 Model ID 或 ep-… 接入点 ID'},
+    {id:'bailian',name:'阿里云百炼（通义千问）',site:'https://bailian.console.aliyun.com',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',model:'qwen-plus'},
+    {id:'deepseek',name:'DeepSeek',site:'https://platform.deepseek.com',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat'},
+    {id:'zhipu',name:'智谱 GLM',site:'https://open.bigmodel.cn',endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions',model:'glm-4-flash'},
+    {id:'kimi',name:'月之暗面 Kimi',site:'https://platform.moonshot.cn',endpoint:'https://api.moonshot.cn/v1/chat/completions',model:'kimi-k2.5'},
+    {id:'siliconflow',name:'硅基流动 SiliconFlow',site:'https://cloud.siliconflow.cn',endpoint:'https://api.siliconflow.cn/v1/chat/completions',model:'Qwen/Qwen2.5-7B-Instruct'},
+    {id:'qianfan',name:'百度千帆（文心）',site:'https://console.bce.baidu.com/qianfan',endpoint:'https://qianfan.baidubce.com/v2/chat/completions',model:'ernie-4.5-turbo-128k'},
+    {id:'hunyuan',name:'腾讯混元',site:'https://console.cloud.tencent.com/hunyuan',endpoint:'https://api.hunyuan.cloud.tencent.com/v1/chat/completions',model:'hunyuan-turbos-latest'},
+    {id:'minimax',name:'MiniMax',site:'https://platform.minimaxi.com',endpoint:'https://api.minimaxi.com/v1/chat/completions',model:'MiniMax-M2.7'},
+    {id:'stepfun',name:'阶跃星辰 StepFun',site:'https://platform.stepfun.com',endpoint:'https://api.stepfun.com/v1/chat/completions',model:'step-3.7-flash'},
+    {id:'baichuan',name:'百川智能',site:'https://platform.baichuan-ai.com',endpoint:'https://api.baichuan-ai.com/v1/chat/completions',model:'Baichuan4'},
+    {id:'spark',name:'讯飞星火',site:'https://console.xfyun.cn/services/cbm',endpoint:'https://spark-api-open.xf-yun.com/v1/chat/completions',model:'pro（密钥填控制台的 APIPassword）'}
+  ];
   function createAiFallback({root,document,getValue,setValue,request,requests,note,validate,isBusy,setBusy,getEpoch,onChanged=()=>{}}){
     const configKey='cx-ai-settings-v1',secretKey='cx-ai-key-v1',connectionKey='cx-ai-connection-v2';
     const savedConnection=getValue(connectionKey,null),hasConnection=savedConnection!==null;
@@ -1242,6 +1267,7 @@
       persistenceVerified=true;storageWarning='';
     }
     if(!hasConnection&&secret&&keyOrigin){try{persistConnection(config,secret,keyOrigin)}catch(e){storageWarning=e.message;}}
+    function providerFor(value){try{const address=endpoint(value);return AI_PROVIDERS.find(p=>p.endpoint===address)}catch{return null}}
     function render(){
       if(!ui)return;
       field('ai-enabled').checked=config.enabled;field('ai-endpoint').value=config.endpoint;field('ai-model').value=config.model;
@@ -1249,6 +1275,12 @@
       field('ai-vision').checked=config.vision;
       field('ai-status').textContent=config.enabled?'已启用 AI 兜底；未命中题库时调用已保存接口。':'AI 兜底未启用。';
       field('ai-key-status').textContent=storageWarning||(secret?(persistenceVerified?'密钥已持久保存并已读取确认；刷新、切换章节后自动加载。留空保存会保留密钥。':'已读取旧版密钥；请保存配置以核对持久存储。'):'尚未保存密钥；本机无密钥服务可留空。');
+      const provider=providerFor(config.endpoint),selected=provider?.id||'custom';
+      const selectedOption=[...field('ai-provider').options].find(option=>option.value===selected);if(selectedOption)selectedOption.selected=true;
+      field('ai-model').placeholder=provider?.model||'服务商提供的模型 ID';
+      field('ai-key-preserved').hidden=!secret;field('ai-key-slot').hidden=Boolean(secret);
+      field('ai-key-status').className=storageWarning?'warning':secret?'saved':'';
+      if(!provider&&config.endpoint)field('ai-advanced').open=true;
     }
     function save(value,newSecret){
       const candidate={enabled:value.enabled===true,endpoint:String(value.endpoint||'').trim(),model:String(value.model||'').trim(),jsonMode:value.jsonMode===true,vision:value.vision===true,minConfidence:Number(value.minConfidence),timeout:Number(value.timeout)};
@@ -1350,35 +1382,62 @@
     if(root&&document){
       const detail=document.createElement('details');detail.id='cx-ai';detail.innerHTML='<summary><b>AI 答题兜底</b></summary>';
       const settingsHost=document.createElement('div'),privateRoot=settingsHost.attachShadow({mode:'closed'});detail.append(settingsHost);
-      privateRoot.innerHTML=`<style>:host{display:block;font:13px/1.6 system-ui;color:#222}input,button{font:inherit;box-sizing:border-box;padding:5px;margin:4px 0}small{display:block;color:#666}button{margin-right:6px}</style><div id="ai-settings">
-        <small id="ai-status"></small><label><input id="ai-enabled" type="checkbox" style="width:auto">启用 AI 兜底</label>
-        <label style="display:block">API 地址<input id="ai-endpoint" type="url" style="width:100%" placeholder="https://你的接口地址/v1/chat/completions"></label>
-        <label style="display:block">模型名称<input id="ai-model" style="width:100%" placeholder="服务商提供的模型 ID"></label>
-        <button id="ai-doubao">填入豆包接口地址</button><small>豆包模型请填火山方舟控制台的 Model ID 或 ep-… 接入点 ID。</small>
-        <div id="ai-key-slot"></div><small id="ai-key-status"></small>
-        <label style="display:block"><input id="ai-json" type="checkbox" style="width:auto">启用 JSON 模式（接口支持时勾选）</label>
-        <label style="display:block"><input id="ai-vision" type="checkbox" style="width:auto">启用图片题和字形兜底（需视觉模型）</label><small>启用后，题目图片及无法还原字体的题干、选项渲染图会发送到已配置的 AI 接口；不截取整页或账号信息，不发送到第三方题库。默认关闭。</small>
-        <label>最低置信度<input id="ai-confidence" type="number" min="0" max="1" step="0.05" style="width:65px"></label>
-        <label>超时秒<input id="ai-timeout" type="number" min="5" max="180" style="width:65px"></label>
-        <small>使用 Bearer 认证的 Chat Completions 兼容接口。保存并启用后，未匹配的题干、选项、题型会发送到你填写的接口。API 按服务商规则计费；模型置信度不代表正确率。</small>
-        <button id="ai-save">保存配置</button><button id="ai-test">测试接口</button><button id="ai-forget">清除密钥</button>
-        <small>测试仅发送“1+1”样例题，不填写或提交课程答案。密钥保存在油猴脚本存储中，保存后输入框清空。</small></div>`;
+      privateRoot.innerHTML=`<style>
+        :host{display:block;height:100%;font:12px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;color:#465671;color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}input,button,select{font:inherit}button{cursor:pointer}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:not-allowed}button,input,select,summary{outline:none}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #3264df55;outline-offset:2px}
+        #ai-settings{display:flex;flex-direction:column;height:100%;min-height:0}.fields{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d8e0ec transparent;padding:0 1px 10px}small{display:block;color:#7b889d;font-size:10px;line-height:1.8}label.field{display:block;font-size:12px;margin:12px 0;color:#5f6e85}label.field input,label.field select{display:block;width:100%;padding:8px 10px;border:1px solid #dfe5ef;border-radius:7px;background:#fcfdff;font-size:12px;color:#40516e;min-height:36px;margin-top:6px}input::placeholder{color:#96a2b5}label.field input:focus,select:focus{border-color:#88a7ed}button{border:1px solid #dce4f0;border-radius:7px;background:#f8faff;padding:6px 9px;color:#5d739b;font-size:11px;margin:4px 5px 4px 0}.row{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:12px 0;border-bottom:1px solid #edf0f5}.row label{cursor:pointer;flex:1}.row strong{font-size:12px;font-weight:500;display:block}.row small{font-size:10px;margin-top:2px}.switch{appearance:none;-webkit-appearance:none;width:29px;height:17px;border:0;border-radius:14px;background:#dce2ec;position:relative;cursor:pointer;flex-shrink:0;padding:0;margin:0}.switch::before{content:"";position:absolute;width:13px;height:13px;border-radius:50%;top:2px;left:2px;background:#fff;box-shadow:0 1px 2px #0002;transition:transform .15s}.switch:checked{background:#527ce2}.switch:checked::before{transform:translateX(12px)}
+        #ai-status{font-size:11px;margin:6px 0 0;color:#647992}#ai-key-preserved{border:1px solid #dfe5ef;border-radius:7px;padding:5px 10px;display:flex;align-items:center;justify-content:space-between;height:36px;background:#fcfdff}#ai-key-preserved span{letter-spacing:2px;color:#8b9bb6}#ai-key-preserved button{border:0;background:transparent;padding:3px;margin:0;color:#6586c4}#ai-key-status{margin:7px 0}.saved{color:#26836a!important}.warning{color:#a66a16!important}details{border-top:1px solid #edf0f5;padding:10px 0}summary{cursor:pointer;font-size:11px;color:#7b889d}a{color:#4c72ba;text-decoration:none}a:hover{text-decoration:underline}#ai-provider-list>div{padding:9px 0;border-bottom:1px solid #edf0f5}#ai-provider-list small{font-size:10px}.actions{border-top:1px solid #e7ebf1;padding:12px 0 9px;flex-shrink:0;background:#fff}.actions button{width:100%;min-height:36px;background:#3264df;border:0;border-radius:8px;color:#fff;margin:0;font-size:12px}.actions button:hover{background:#2554cb}.actions small{font-size:10px;text-align:center;margin-top:8px}#ai-feedback{white-space:pre-wrap;color:#71829e}#ai-forget{color:#a26660}#ai-confidence,#ai-timeout{max-width:100%}@media(prefers-reduced-motion:reduce){*::before{transition:none}}
+      </style><div id="ai-settings"><div class="fields">
+        <small id="ai-status"></small><div class="row"><label for="ai-enabled"><strong>启用 AI 答题</strong><small>题库没有匹配时使用已保存的连接</small></label><input id="ai-enabled" class="switch" role="switch" type="checkbox"></div>
+        <label class="field">服务商<select id="ai-provider" aria-label="服务商"><option value="custom">自定义兼容接口</option></select></label>
+        <label class="field">模型名称<input id="ai-model" placeholder="服务商提供的模型 ID" autocomplete="off"></label>
+        <label class="field">API 密钥</label><div id="ai-key-preserved" hidden><span aria-label="密钥已保存">•••• •••• ••••</span><button id="ai-replace-key">更换</button></div><div id="ai-key-slot"></div><small id="ai-key-status" role="status"></small>
+        <div class="row"><label for="ai-vision"><strong>识别图片题和混淆字形</strong><small>需视觉模型；启用后将本题图片或字形渲染图发送至已配置接口</small></label><input id="ai-vision" class="switch" role="switch" type="checkbox"></div>
+        <details id="ai-advanced"><summary>接口与高级参数</summary><label class="field">API 地址<input id="ai-endpoint" type="url" placeholder="https://你的接口地址/v1/chat/completions" autocomplete="off"></label><div class="row"><label for="ai-json"><strong>JSON 模式</strong><small>仅在服务商支持时开启</small></label><input id="ai-json" class="switch" role="switch" type="checkbox"></div><label class="field">最低置信度<input id="ai-confidence" type="number" min="0" max="1" step="0.05"></label><label class="field">超时秒<input id="ai-timeout" type="number" min="5" max="180"></label><small>模型置信度不代表正确率。API 按服务商规则计费。</small><button id="ai-save">仅保存配置</button><button id="ai-test">测试已保存连接</button><button id="ai-forget">清除密钥</button></details>
+        <div id="ai-providers"></div>
+      </div><div class="actions"><button id="ai-save-test">保存并测试</button><small id="ai-feedback" role="status">测试只发送“1+1”样例题，不填写或提交课程答案。</small></div></div>`;
+      const flexStyle=document.createElement('style');flexStyle.textContent=':host{display:flex;flex-direction:column;min-height:0}#ai-settings{flex:1;height:0;min-height:0}';privateRoot.append(flexStyle);
       root.querySelector('section').append(detail);ui=privateRoot.getElementById('ai-settings');
-      const keyRoot=field('ai-key-slot').attachShadow({mode:'closed'}),label=document.createElement('label');label.textContent='API Key ';keyInput=document.createElement('input');keyInput.type='password';keyInput.autocomplete='off';keyInput.style.cssText='box-sizing:border-box;width:100%;padding:5px';label.append(keyInput);keyRoot.append(label);
-      field('ai-doubao').addEventListener('click',()=>{if(!isBusy()){field('ai-endpoint').value='https://ark.cn-beijing.volces.com/api/v3/chat/completions';field('ai-json').checked=false;note('已填入豆包地址；请填写模型 ID 和密钥后保存。')}});
-      field('ai-save').addEventListener('click',()=>{if(isBusy())return;try{save({enabled:field('ai-enabled').checked,endpoint:field('ai-endpoint').value,model:field('ai-model').value,jsonMode:field('ai-json').checked,vision:field('ai-vision').checked,minConfidence:field('ai-confidence').value,timeout:field('ai-timeout').value},keyInput.value);note('AI 配置已保存。')}catch(e){note(e.message)}});
+      const keyRoot=field('ai-key-slot').attachShadow({mode:'closed'}),label=document.createElement('label');label.textContent='';keyInput=document.createElement('input');keyInput.type='password';keyInput.autocomplete='off';keyInput.placeholder='填写密钥；留空保留已保存的密钥';keyInput.setAttribute('aria-label','API 密钥');keyInput.style.cssText='font:12px/1.7 "Microsoft YaHei UI",sans-serif;box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #dfe5ef;border-radius:7px;background:#fcfdff;color:#40516e;outline-color:#88a7ed';label.append(keyInput);keyRoot.append(label);
+      for(const provider of AI_PROVIDERS){const option=document.createElement('option');option.value=provider.id;option.textContent=provider.name;field('ai-provider').append(option);}
+      function selectProvider(provider){
+        if(isBusy())return;
+        if(provider){field('ai-endpoint').value=provider.endpoint;field('ai-json').checked=false;field('ai-model').placeholder=provider.model;const option=[...field('ai-provider').options].find(option=>option.value===provider.id);if(option)option.selected=true;field('ai-advanced').open=false;field('ai-feedback').textContent='接口地址已自动填入；请填写对应模型和密钥，再保存测试。';}
+        else{field('ai-advanced').open=true;field('ai-feedback').textContent='请在高级参数中填写完整的 Chat Completions 接口地址。';}
+      }
+      field('ai-provider').addEventListener('change',()=>selectProvider(AI_PROVIDERS.find(p=>p.id===field('ai-provider').value)));
+      field('ai-replace-key').addEventListener('click',()=>{if(isBusy())return;field('ai-key-preserved').hidden=true;field('ai-key-slot').hidden=false;keyInput.focus?.();});
+      const providerBox=document.createElement('details');providerBox.innerHTML='<summary>国内主流 AI 平台（点击名称前往控制台）</summary>';
+      const providerList=document.createElement('div');providerList.id='ai-provider-list';
+      const providerNote=document.createElement('small');providerNote.textContent='点击平台名称前往控制台注册并创建 API Key；「填入地址」只填接口地址，模型名称与密钥仍需自行填写。模型以各平台控制台为准。';
+      providerList.append(providerNote);
+      for(const provider of AI_PROVIDERS){
+        const row=document.createElement('div');
+        const link=document.createElement('a');link.href=provider.site;link.target='_blank';link.rel='noopener noreferrer';link.textContent=provider.name;
+        const fill=document.createElement('button');fill.type='button';fill.textContent='填入地址';
+        const hint=document.createElement('small');hint.textContent='模型示例：'+provider.model;
+        fill.addEventListener('click',()=>{if(isBusy())return;selectProvider(provider);note(`已填入${provider.name}接口地址；请填写该平台的模型名称和密钥后保存。`)});
+        row.append(link,fill,hint);providerList.append(row);
+      }
+      providerBox.append(providerList);field('ai-providers').replaceWith(providerBox);
+      function saveUi(){
+        try{save({enabled:field('ai-enabled').checked,endpoint:field('ai-endpoint').value,model:field('ai-model').value,jsonMode:field('ai-json').checked,vision:field('ai-vision').checked,minConfidence:field('ai-confidence').value,timeout:field('ai-timeout').value},keyInput.value);note('AI 配置已保存。');field('ai-feedback').textContent='配置已持久保存；刷新和切换章节后会自动加载。';return true;}catch(e){note(e.message);field('ai-feedback').textContent=e.message;return false;}
+      }
+      field('ai-save').addEventListener('click',()=>{if(!isBusy())saveUi()});
       field('ai-forget').addEventListener('click',()=>{if(!isBusy())try{forget();note('AI 密钥已清除，兜底已关闭。')}catch(e){note(e.message)}});
-      field('ai-test').addEventListener('click',async()=>{
-        if(isBusy())return;const run=getEpoch();setBusy(true);
+      async function testUi(){
+        if(isBusy())return;const run=getEpoch();setBusy(true);field('ai-save-test').textContent='正在测试连接…';field('ai-feedback').textContent='配置已保存，正在使用样例题测试连接。';
         try{
           const q={id:'ai-test',type:'single',text:'1+1等于多少？',options:[{label:'A',text:'1'},{label:'B',text:'2'},{label:'C',text:'3'},{label:'D',text:'4'}]};
           const result=await solve(q,{allowDisabled:true,useCache:false,assertCurrent:()=>{if(run!==getEpoch())throw new Error('AI 测试已停止')}});
           if(result.plan.options?.map(o=>o.label).join('')!=='B')throw new Error('AI 测试返回的样例答案不正确');
           note('AI 接口测试通过；样例答案 B。'+(config.enabled?'已启用课程 AI 兜底。':'课程 AI 兜底仍未启用，请勾选并保存配置。')+'此测试未验证图片能力。');
-        }catch(e){note(e.message)}finally{setBusy(false)}
-      });render();
+          field('ai-feedback').textContent='连接测试通过。'+(config.enabled?'AI 答题已启用。':'AI 答题仍未启用。')+'图片能力未验证。';
+        }catch(e){note(e.message);field('ai-feedback').textContent=e.message+'；已保存的配置仍保留。';}finally{field('ai-save-test').textContent='保存并测试';setBusy(false)}
+      }
+      field('ai-test').addEventListener('click',testUi);
+      field('ai-save-test').addEventListener('click',async()=>{if(!isBusy()&&saveUi())await testUi()});render();
     }
-    return {enabled:()=>config.enabled,visionEnabled:()=>config.enabled&&config.vision,solve,save,forget,setBusy:value=>{if(ui){for(const input of ui.querySelectorAll('input,button'))input.disabled=value;if(keyInput)keyInput.disabled=value;}}};
+    return {enabled:()=>config.enabled,visionEnabled:()=>config.enabled&&config.vision,summary:()=>({enabled:config.enabled,configured:Boolean(config.endpoint&&config.model&&secret),provider:providerFor(config.endpoint)?.name||'自定义接口',persisted:persistenceVerified}),solve,save,forget,setBusy:value=>{if(ui){for(const input of ui.querySelectorAll('input,button,select'))input.disabled=value;if(keyInput)keyInput.disabled=value;}}};
   }
 
   ai=createAiFallback({root,document,
@@ -1747,7 +1806,7 @@ THE SOFTWARE.
   if(!bridge?.media||!bridge.quiz||!root)return;
   const section=root.querySelector('section'),panel=document.createElement('div');
   panel.id='cx-flow';panel.style.cssText='padding:8px 0;border-bottom:1px solid #ddd;margin-bottom:8px';
-  panel.innerHTML='<b>自动连续学习 · 0.7.0</b><small id="flow-status">等待课程加载……</small><label><input id="flow-auto" type="checkbox" style="width:auto">进入本课程自动运行</label><label style="display:block"><input id="flow-background" type="checkbox" style="width:auto">允许切换网页后继续播放</label><div><button id="flow-start">开启连续学习</button><button id="flow-stop">停止全部</button><button id="flow-collapse">收起面板</button></div><small>自动识别视频、视频内问答和章节测验，确认平台完成后切换。后台播放需将课程网站加入浏览器“始终保持活动”列表。</small><details id="flow-advanced"><summary>高级音视频设置</summary><label>音视频方式<select id="flow-media-mode"><option value="native">实际播放（推荐）</option><option value="hybrid">先尝试上报，未通过则实际播放</option><option value="protocol">仅尝试模拟上报（实验）</option></select></label></details><details id="flow-log-box"><summary>运行记录</summary><pre id="flow-log"></pre></details>';
+  panel.innerHTML='<b>自动连续学习 · 0.9.0</b><small id="flow-status">等待课程加载……</small><label><input id="flow-auto" type="checkbox" style="width:auto">进入本课程自动运行</label><label style="display:block"><input id="flow-background" type="checkbox" style="width:auto">允许切换网页后继续播放</label><div><button id="flow-start">开启连续学习</button><button id="flow-stop">停止全部</button><button id="flow-collapse">收起面板</button></div><small>自动识别视频、视频内问答和章节测验，确认平台完成后切换。后台播放需将课程网站加入浏览器“始终保持活动”列表。</small><details id="flow-advanced"><summary>高级音视频设置</summary><label>音视频方式<select id="flow-media-mode"><option value="native">实际播放（推荐）</option><option value="hybrid">先尝试上报，未通过则实际播放</option><option value="protocol">仅尝试模拟上报（实验）</option></select></label></details><details id="flow-log-box"><summary>运行记录</summary><pre id="flow-log"></pre></details>';
   section.prepend(panel);
   const el=id=>root.getElementById(id);
   el('flow-background').checked=bridge.media.background?.enabled()!==false;
@@ -1767,7 +1826,8 @@ THE SOFTWARE.
   el('flow-auto').checked=autoSetting===true;
   let saved;
   try{saved=JSON.parse(sessionStorage.getItem(storeKey)||'null')}catch{}
-  let enabled=coursePage&&(saved?.enabled===true||autoSetting===true),runId=0,running=false,navigating=false,phase='idle';
+  let userPaused=saved?.userPaused===true;
+  let enabled=coursePage&&!userPaused&&(saved?.enabled===true||autoSetting===true),runId=0,running=false,navigating=false,phase='idle';
   let disposed=false,observerTimer,leaseTimer,leaseLost=false,ownsLease=false,hasWebLock=false;
   const owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),leaseKey='cx-flow-lease:'+scope;
   const observed=new Map();
@@ -1785,7 +1845,7 @@ THE SOFTWARE.
     if(typeof GM_setValue==='function')try{GM_setValue(logKey,logEntries)}catch{}
     renderLog();
   }
-  function persist(){try{sessionStorage.setItem(storeKey,JSON.stringify({enabled,done:[...done].slice(-1000)}))}catch{}}
+  function persist(){try{sessionStorage.setItem(storeKey,JSON.stringify({enabled,userPaused,done:[...done].slice(-1000)}))}catch{}}
   function status(text,nextPhase=phase){phase=nextPhase;lastMessage=text;el('flow-status').textContent=text;el('flow-start').disabled=enabled;el('flow-media-mode').disabled=enabled;}
   function assertRun(id){if(!enabled||id!==runId||disposed)throw new Error('连续学习已停止');if(leaseLost)throw new Error('同课程另一个标签页已接管，当前页已停止');}
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -2125,13 +2185,18 @@ THE SOFTWARE.
   function start(){
     if(enabled)return;
     if(!document.querySelector('li[id^="dct"][cardid]')&&!document.getElementById('iframe')){status('请在课程学习页开启连续学习。');return;}
-    enabled=true;failures=0;persist();record('连续学习已开启');status('连续学习已开启，正在识别……');
+    userPaused=false;enabled=true;failures=0;persist();record('连续学习已开启');status('连续学习已开启，正在识别……');
     if(!running)void run();
   }
   function stop(){
-    enabled=false;navigating=false;runId++;el('flow-auto').checked=false;
+    userPaused=false;enabled=false;navigating=false;runId++;el('flow-auto').checked=false;
     if(typeof GM_setValue==='function')GM_setValue(autoKey,false);
     persist();bridge.media.stop();bridge.quiz.stop();releaseLease();record('用户停止全部自动操作');status('已停止全部自动操作；已关闭本课程自动启动。','stopped');
+  }
+  function pauseByUser(){
+    userPaused=true;enabled=false;navigating=false;runId++;persist();
+    bridge.media.stop();bridge.quiz.stop();releaseLease();record('用户暂停学习，保留自动运行偏好');
+    status('已暂停，点击继续后接着处理当前任务。已发出的提交不能撤回。','user-paused');
   }
   el('flow-start').addEventListener('click',start);
   const mediaStateChanged=()=>{
@@ -2159,7 +2224,7 @@ THE SOFTWARE.
     collapsed=!collapsed;for(const child of section.children)if(child!==panel)child.style.display=collapsed?'none':'';
     el('flow-advanced').style.display=collapsed?'none':'';el('flow-collapse').textContent=collapsed?'展开面板':'收起面板';
   });
-  bridge.flow={start,stop,state:()=>({enabled,running,navigating,phase,message:lastMessage,failures})};
+  bridge.flow={start,stop,pause:pauseByUser,state:()=>({enabled,running,navigating,phase,message:lastMessage,failures,userPaused,coursePage})};
   observeDocuments();
   renderLog();
   const observationPoll=typeof setInterval==='function'?setInterval(()=>{observeDocuments();if(enabled&&!running&&!navigating&&phase==='standby')void run();},5000):null;
@@ -2169,7 +2234,7 @@ THE SOFTWARE.
     for(const [doc,binding]of observed){binding.observer.disconnect();doc.removeEventListener('load',binding.listener,true);}observed.clear();
   },{once:true});
   if(enabled){status('自动运行已启用，等待课程任务……');setTimeout(()=>void run(),1500);}
-  else status(coursePage?'已停止；开启连续学习可恢复。':'已自动识别题目；连续任务切换需在课程学习页运行。');
+  else status(userPaused?'已暂停，点击继续后接着学习。':coursePage?'已停止；开启连续学习可恢复。':'已自动识别题目；连续任务切换需在课程学习页运行。',userPaused?'user-paused':'idle');
 })();
 // === AUTOMATIC QUIZ DETECTION ===
 (() => {
@@ -2185,16 +2250,22 @@ THE SOFTWARE.
   const scope=(p.get('courseId')||p.get('courseid')||'')+':'+(p.get('clazzid')||p.get('classId')||'');
   const preference='cx-quiz-auto:'+scope,flowPreference='cx-flow-auto:'+scope;
   let enabled=typeof GM_getValue==='function'?GM_getValue(preference,true)!==false:true;
+  const pauseKey='cx-quiz-paused:'+scope;
+  let manuallyPaused=false;try{manuallyPaused=typeof sessionStorage!=='undefined'&&sessionStorage.getItem(pauseKey)==='1'}catch{}
+  function rememberPause(){try{if(typeof sessionStorage!=='undefined')sessionStorage.setItem(pauseKey,manuallyPaused?'1':'0')}catch{}}
   let disposed=false,running=false,timer=null,epoch=0,lastAttempt='';
   field.checked=enabled;
   const status=text=>label.textContent=text;
   function notify(){if(disposed||timer!==null)return;timer=setTimeout(()=>{timer=null;void detect()},500);}
   function stop(){enabled=false;epoch++;field.checked=false;if(typeof GM_setValue==='function')GM_setValue(preference,false);bridge.quiz.stop();if(course&&bridge.flow?.state().enabled)bridge.flow.stop();status('自动测验已停止。');}
-  function enable(){enabled=true;field.checked=true;lastAttempt='';if(typeof GM_setValue==='function')GM_setValue(preference,true);if(course)bridge.flow?.start();notify();}
+  function enable(){manuallyPaused=false;rememberPause();enabled=true;field.checked=true;lastAttempt='';if(typeof GM_setValue==='function')GM_setValue(preference,true);if(course)bridge.flow?.start();notify();}
+  function pause(){manuallyPaused=true;rememberPause();epoch++;bridge.quiz.stop();status('测验已暂停，点击继续后恢复。');}
+  function resume(){manuallyPaused=false;rememberPause();lastAttempt='';notify();}
   async function detect(){
-    if(disposed||!enabled||running)return;
+    if(disposed||!enabled||manuallyPaused||running)return;
     if(!course&&!chapterWork){status('当前不是课程内章节测验，保留手动操作。');return;}
     const flow=bridge.flow?.state();
+    if(course&&(flow?.userPaused||flow?.phase==='user-paused')){status('学习已暂停，自动测验等待继续。');return;}
     if(course&&((typeof GM_getValue==='function'&&GM_getValue(flowPreference,true)===false)||flow?.phase==='stopped')){status('连续学习已停止，自动测验保持停止。');return;}
     const state=bridge.quiz.inspect();
     if(!state.found){status('自动等待章节测验加载……');return;}
@@ -2227,8 +2298,89 @@ THE SOFTWARE.
   root.getElementById('flow-stop')?.addEventListener('click',stop);
   root.getElementById('flow-start')?.addEventListener('click',()=>{if(!enabled)enable();else notify()});
   root.getElementById('flow-auto')?.addEventListener('change',event=>event.target.checked?enable():stop());
-  bridge.quiz.auto={notify,enable,stop,state:()=>({enabled,running,message:label.textContent})};
+  bridge.quiz.auto={notify,enable,stop,pause,resume,state:()=>({enabled,running,paused:manuallyPaused,message:label.textContent})};
   const poll=setInterval(notify,2000);
   window.addEventListener('pagehide',()=>{disposed=true;epoch++;clearTimeout(timer);clearInterval(poll);root.removeEventListener('cx-quiz-source-change',notify);},{once:true});
   status(enabled?'自动检测已启用，等待题目加载……':'自动测验已关闭。');notify();
+})();
+// === LIGHT FLOATING PANEL ===
+(() => {
+  'use strict';
+  if(window!==window.top)return;
+  const host=document.getElementById('cx-progress-experiment'),root=host?.shadowRoot,bridge=host?.__cxRuntime;
+  if(!root?.querySelector||!bridge?.media||!bridge.quiz||!bridge.flow)return;
+  const section=root.querySelector('section');if(!section||root.getElementById('cx-ui-header'))return;
+  const css=":host{--cx-paper:#fff;--cx-mist:#f5f7fa;--cx-ink:#26344a;--cx-muted:#738198;--cx-line:#e7ebf1;--cx-blue:#3264df;--cx-green:#26836a;--cx-amber:#a66a16;font-family:\"Microsoft YaHei UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;color:var(--cx-ink);color-scheme:light;font-synthesis:none;text-align:left}\n*,*::before,*::after{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit}button:disabled{cursor:not-allowed;opacity:.5}button,input,select,textarea,summary{outline:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #3264df55;outline-offset:2px}[hidden]{display:none!important}\n.cx-panel{font:13px/1.6 \"Microsoft YaHei UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;width:340px;max-width:calc(100vw - 24px);max-height:var(--cx-max-height,calc(100dvh - 110px));background:var(--cx-paper);border:1px solid #dce3ee;border-radius:17px;padding:0;margin:0;box-shadow:0 20px 65px #28456918,0 3px 12px #2845690c;overflow:hidden;display:flex;flex-direction:column;color:var(--cx-ink);-webkit-font-smoothing:antialiased}\n.cx-panel button{margin:0}.cx-panel h2,.cx-panel h3,.cx-panel p{margin:0}.cx-icon{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;pointer-events:none}\n.cx-header{display:flex;justify-content:space-between;align-items:center;padding:15px 16px 12px;gap:8px;cursor:grab;touch-action:none;user-select:none;flex-shrink:0}.cx-header.is-dragging{cursor:grabbing}.cx-brand{display:flex;align-items:center;gap:9px;min-width:0}.cx-logo{width:29px;height:29px;border-radius:9px;background:#edf3ff;color:var(--cx-blue);display:grid;place-items:center}.cx-brand h2{font-size:14px;line-height:1.4;font-weight:650;letter-spacing:.1px}.cx-header-actions{display:flex;align-items:center;gap:3px}.cx-icon-button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#7b879b;padding:0}.cx-icon-button:hover{background:#f1f4f9;color:#4d6080}.cx-icon-button[aria-expanded=true]{background:#edf3ff;color:var(--cx-blue)}.cx-icon-button .cx-icon{height:17px;width:17px}.cx-mini-status,.cx-mini-toggle,.cx-mini-track{display:none}\n.cx-main{padding:7px 22px 21px;flex-shrink:0}.cx-status-line{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--cx-green);margin-bottom:10px}.cx-state-dot{height:6px;width:6px;border-radius:50%;background:currentColor}.cx-kind{margin-left:auto;color:#75839a;background:#f3f5f8;border-radius:5px;padding:2px 7px;font-size:10px}.cx-title{font-size:16px;line-height:1.6;font-weight:600;letter-spacing:-.2px;margin-bottom:22px!important;color:#2b3b54;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-progress-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;color:#74839b;margin-bottom:10px}.cx-time{font-size:12px;color:#3c4e6b;font-variant-numeric:tabular-nums;white-space:nowrap}.cx-time span{font-size:11px;color:#7d8ba0}.cx-progress-track{height:5px;border-radius:5px;background:#edf1f7;overflow:hidden}.cx-progress-track>span,.cx-mini-track>span{display:block;height:100%;width:0;background:var(--cx-blue);border-radius:5px;transition:width .25s}.cx-next{display:flex;align-items:flex-start;gap:5px;color:#7f8ba0;font-size:11px;line-height:1.65;margin:12px 0 20px!important;min-height:18px}.cx-next .cx-icon{height:13px;width:13px;margin-top:2px}.cx-next span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.cx-primary{display:flex;align-items:center;justify-content:center;gap:8px;height:40px;width:100%;border:1px solid transparent;border-radius:9px;padding:0 12px;background:var(--cx-blue);color:#fff;font-size:13px;font-weight:500;box-shadow:0 3px 6px #3264df13;transition:background .12s,transform .1s}.cx-primary:hover{background:#2554cb}.cx-primary:active{transform:translateY(1px)}.cx-primary .cx-icon{height:15px;width:15px}.cx-help{border:0;background:transparent;color:#946a26;font-size:11px;padding:8px 0 0;width:100%;text-align:center}.cx-panel[data-tone=paused] .cx-status-line{color:#7b879c}.cx-panel[data-tone=paused] .cx-progress-track>span{background:#8a9fc7}.cx-panel[data-tone=attention] .cx-status-line,.cx-panel[data-tone=attention] .cx-next{color:var(--cx-amber)}.cx-panel[data-tone=attention] .cx-progress-track>span{background:#c49243}\n.cx-settings{border-top:1px solid var(--cx-line);padding-top:16px;display:flex;flex-direction:column;min-height:0;animation:cx-reveal .15s ease-out}.cx-settings-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 22px 14px}.cx-settings-heading h3{font-size:13px;font-weight:600}.cx-settings-heading>span{font-size:10px;color:#7b889d}.cx-tabs{display:flex;gap:3px;border-radius:8px;background:#f1f4f8;padding:3px;margin:0 22px 2px;flex-shrink:0}.cx-tabs button{flex:1;min-height:30px;border:0;border-radius:6px;background:transparent;color:#7b879b;font-size:12px}.cx-tabs button[aria-selected=true]{background:#fff;color:#375b9c;box-shadow:0 1px 3px #243a5510}.cx-settings-body{padding:0 22px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d8e0ec transparent;max-height:420px;min-height:100px}.cx-pane{padding:5px 0 17px}.cx-row{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:15px 0;border-bottom:1px solid #edf0f5}.cx-row label{flex:1;cursor:pointer}.cx-row strong{display:block;font-size:13px;font-weight:500;color:#465671;line-height:1.6}.cx-row small{display:block;margin-top:2px;font-size:11px;color:#7b889d;line-height:1.6}.cx-switch{appearance:none;-webkit-appearance:none;position:relative;width:29px!important;height:17px;min-width:29px;min-height:17px;border:0;border-radius:14px;background:#dce2ec;padding:0!important;margin:0!important;cursor:pointer;transition:background .15s;flex-shrink:0}.cx-switch::before{content:\"\";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:white;box-shadow:0 1px 2px #0002;transition:transform .15s}.cx-switch:checked{background:#527ce2}.cx-switch:checked::before{transform:translateX(12px)}\n.cx-connection{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px;border:0;background:#f7f9fc;border-radius:9px;padding:11px 12px;text-align:left;margin:16px 0 5px!important}.cx-connection:hover{background:#f0f4fc}.cx-connection>span{display:flex;align-items:center;gap:10px}.cx-connection strong{display:block;font-size:12px;font-weight:500}.cx-connection small{display:block;font-size:11px;color:#7b889d;margin-top:3px}.cx-connection .cx-icon{color:#7192cf;width:16px;height:16px}.cx-connection-logo{display:grid;place-items:center;width:29px;height:29px;border-radius:7px;background:#ecf1fb}.cx-advanced{border-bottom:1px solid #edf0f5;padding:0}.cx-advanced>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:15px 0;cursor:pointer;font-size:12px;color:#79889f}.cx-advanced>summary::-webkit-details-marker{display:none}.cx-advanced>summary .cx-icon{width:13px;height:13px}.cx-advanced[open]>summary .cx-icon{transform:rotate(180deg)}.cx-advanced-content{padding:0 0 12px}.cx-stop{width:100%;padding:15px 5px 7px;background:transparent;border:0;color:#8c97aa;font-size:11px}.cx-stop:hover{color:#ad6158}.cx-about{font-size:10px;color:#8491a6;text-align:center;padding:5px 0 0}.cx-record-heading{display:flex;align-items:center;justify-content:space-between;padding:11px 0;font-size:11px;color:#78879f}.cx-text-button{background:transparent;border:0;color:#587fc8;font-size:11px;padding:3px 0}.cx-records details{padding:8px 0;border-top:1px solid #edf0f5}.cx-records summary{font-size:12px;color:#64748b;cursor:pointer}.cx-records pre{font:11px/1.9 \"Microsoft YaHei UI\",\"PingFang SC\",sans-serif;max-height:230px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#7b889d;margin:9px 0}.cx-records small{font-size:10px;color:#8290a5;display:block;line-height:1.8}.cx-panel.is-settings .cx-status-line,.cx-panel.is-settings .cx-next{display:none}.cx-panel.is-settings .cx-main{padding-top:3px;padding-bottom:16px}.cx-panel.is-settings .cx-title{font-size:13px;margin-bottom:13px!important}.cx-panel.is-settings .cx-primary{height:34px;margin-top:15px;font-size:12px}.cx-panel.is-settings .cx-progress-meta{margin-bottom:8px}.cx-panel.is-settings .cx-progress-track{height:4px}.cx-ai-view{height:min(440px,calc(100dvh - 315px));overflow:hidden}.cx-ai-view .cx-pane{height:100%;padding:8px 0 0}.cx-ai-view #cx-ai{height:100%;margin:0;padding:0;border:0}.cx-ai-view #cx-ai>summary{display:none}.cx-ai-view #cx-ai>div{height:100%}\n.cx-panel.is-mini{width:294px;max-height:90px}.cx-panel.is-mini .cx-header{padding:12px 13px}.cx-panel.is-mini .cx-brand{gap:8px}.cx-panel.is-mini .cx-brand h2{font-size:12px}.cx-panel.is-mini .cx-logo{width:28px;height:28px}.cx-panel.is-mini .cx-mini-status{display:block;font-size:10px;color:#7e8da5;margin:3px 0 0;font-variant-numeric:tabular-nums}.cx-panel.is-mini .cx-main,.cx-panel.is-mini .cx-settings{display:none!important}.cx-panel.is-mini .cx-mini-toggle{display:grid;color:var(--cx-blue)}.cx-panel.is-mini .cx-mini-track{display:block;background:#edf1f7;height:2px}.cx-panel.is-mini #cx-ui-collapse .cx-icon{transform:rotate(180deg)}\n.cx-advanced-content details{border-top:1px solid #e9edf4;padding:10px 0}.cx-advanced-content summary{font-size:12px;cursor:pointer;color:#64748b}.cx-advanced-content button{border:1px solid #dce4f0;border-radius:6px;background:#f8faff;padding:6px 9px;margin:4px 5px 4px 0;font-size:11px}.cx-advanced-content button:hover{background:#edf3ff}.cx-advanced-content input:not(.cx-switch),.cx-advanced-content select,.cx-advanced-content textarea{border:1px solid #dce4f0;background:#fcfdff;border-radius:6px;padding:7px;margin:5px 0;font-size:12px;color:#465671}.cx-advanced-content select{width:100%}.cx-advanced-content small{display:block;color:#7b889d;font-size:11px;line-height:1.7}.cx-advanced-content #quiz-questions>div{border-color:#e7ebf1!important;font-size:12px}.cx-advanced-content #quiz-questions textarea{min-height:45px!important}.cx-advanced-content #cx-flow{display:none}.cx-panel #flow-status{display:none}\n.cx-toast{position:absolute;bottom:12px;left:12px;right:12px;z-index:5;padding:10px 12px;border-radius:9px;border:1px solid #dce5f2;background:#fff;box-shadow:0 5px 22px #28456915;color:#5c7294;font-size:11px;line-height:1.7;pointer-events:none}\n@keyframes cx-reveal{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}\n@media(max-width:520px){.cx-panel{width:340px;max-width:calc(100vw - 24px)}.cx-header{padding-top:13px}.cx-main{padding-bottom:17px}.cx-settings-body{max-height:50dvh}.cx-ai-view{height:calc(100dvh - 310px)}.cx-panel.is-mini{width:286px}}\n@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}\n.cx-panel.is-settings{height:var(--cx-max-height,calc(100dvh - 110px))}\n.cx-settings{flex:1;overflow:hidden}\n.cx-settings-body{flex:1;min-height:100px}\n.cx-ai-view{display:flex;flex-direction:column;max-height:none;height:0}\n.cx-ai-view .cx-pane{display:flex;flex-direction:column;flex:1;min-height:0;height:auto}\n.cx-ai-view #cx-ai{display:flex;flex-direction:column;flex:1;min-height:0;height:auto;overflow:hidden}\n.cx-ai-view #cx-ai>div{display:flex;flex-direction:column;flex:1;min-height:0;height:auto}\n";
+  const icons={book:'<path d="M4 4.5h6a2 2 0 0 1 2 2v13A4 4 0 0 0 9 18H4zm8 2a2 2 0 0 1 2-2h6V18h-5a4 4 0 0 0-3 1.5"/>',settings:'<path d="m9.5 3-.6 2.2-2 .8-2-.4-2 3.6 1.4 1.7v2.2l-1.4 1.7 2 3.6 2-.4 2 .8.6 2.2h4l.6-2.2 2-.8 2 .4 2-3.6-1.4-1.7v-2.2l1.4-1.7-2-3.6-2 .4-2-.8L13.5 3z"/><circle cx="11.5" cy="12" r="3"/>',chevron:'<path d="m6 9 6 6 6-6"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3.5"/>',play:'<path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>'};
+  const icon=name=>`<svg class="cx-icon" viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.arrow}</svg>`;
+  const oldNodes=[...section.childNodes],legacy=document.createElement('div');legacy.id='cx-ui-legacy';legacy.hidden=true;
+  oldNodes.forEach(node=>legacy.append(node));section.removeAttribute('style');section.className='cx-panel';
+  const style=root.querySelector('style')||document.createElement('style');style.textContent=css;if(!style.parentNode)root.prepend(style);
+  host.style.cssText='position:fixed;right:20px;top:90px;z-index:2147483647';
+  section.innerHTML=`<header class="cx-header" id="cx-ui-header"><div class="cx-brand"><span class="cx-logo">${icon('book')}</span><div><h2>学习通助手</h2><p id="cx-ui-mini-status" class="cx-mini-status"></p></div></div><div class="cx-header-actions"><button id="cx-ui-mini-run" class="cx-icon-button cx-mini-toggle" aria-label="开始学习" title="开始学习">${icon('play')}</button><button id="cx-ui-settings" class="cx-icon-button" aria-label="展开设置" aria-expanded="false" aria-controls="cx-ui-settings-area" title="设置">${icon('settings')}</button><button id="cx-ui-collapse" class="cx-icon-button" aria-label="收起面板" title="收起面板">${icon('chevron')}</button></div></header>
+  <div class="cx-main"><div class="cx-status-line"><span class="cx-state-dot"></span><span id="cx-ui-state" role="status" aria-live="polite">等待课程加载</span><span id="cx-ui-kind" class="cx-kind">视频</span></div><h3 class="cx-title" id="cx-ui-title">正在识别当前任务</h3><div class="cx-progress-meta"><span id="cx-ui-progress-label">播放进度</span><span class="cx-time" id="cx-ui-time">等待加载</span></div><div class="cx-progress-track" id="cx-ui-progress" role="progressbar" aria-label="当前任务进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="cx-ui-fill"></span></div><p class="cx-next">${icon('arrow')}<span id="cx-ui-next">识别任务后开始学习</span></p><button id="cx-ui-run" class="cx-primary">${icon('play')}<span>开始学习</span></button><button id="cx-ui-help" class="cx-help" hidden>查看原因与运行记录</button></div>
+  <div id="cx-ui-settings-area" class="cx-settings" hidden><div class="cx-settings-heading"><h3>设置</h3><span>按需调整，配置一次即可</span></div><div class="cx-tabs" role="tablist" aria-label="设置分类"><button id="cx-ui-tab-general" role="tab" aria-controls="cx-ui-pane-general" aria-selected="true" data-cx-tab="general">常用</button><button id="cx-ui-tab-ai" role="tab" aria-controls="cx-ui-pane-ai" aria-selected="false" tabindex="-1" data-cx-tab="ai">AI 连接</button><button id="cx-ui-tab-records" role="tab" aria-controls="cx-ui-pane-records" aria-selected="false" tabindex="-1" data-cx-tab="records">记录</button></div><div id="cx-ui-settings-body" class="cx-settings-body"><div id="cx-ui-pane-general" class="cx-pane" role="tabpanel" aria-labelledby="cx-ui-tab-general"><div id="cx-ui-common"></div><button class="cx-connection" id="cx-ui-connection"><span><span class="cx-connection-logo">${icon('lock')}</span><span><strong>AI 连接</strong><small id="cx-ui-connection-summary">未配置</small></span></span>${icon('arrow')}</button><details class="cx-advanced" id="cx-ui-advanced"><summary>高级工具${icon('chevron')}</summary><div class="cx-advanced-content" id="cx-ui-tools"></div></details><div id="cx-ui-stop-slot"></div><p class="cx-about">学习通助手 0.9.0</p></div><div id="cx-ui-pane-ai" class="cx-pane" role="tabpanel" aria-labelledby="cx-ui-tab-ai" hidden></div><div id="cx-ui-pane-records" class="cx-pane cx-records" role="tabpanel" aria-labelledby="cx-ui-tab-records" hidden><div class="cx-record-heading"><span>最近运行记录</span><button class="cx-text-button" id="cx-ui-copy">复制记录</button></div><div id="cx-ui-records"></div><small>记录保留原有诊断信息；学习完成状态以平台为准。</small></div></div></div><div class="cx-mini-track" aria-hidden="true"><span id="cx-ui-mini-fill"></span></div><div id="cx-ui-toast" class="cx-toast" role="status" hidden></div>`;
+  section.append(legacy);
+  const el=id=>root.getElementById(id),text=(id,value)=>{const node=el(id);if(node&&node.textContent!==String(value))node.textContent=String(value);};
+  function move(id,to){const node=el(id);if(node&&el(to))el(to).append(node);return node;}
+  function switchRow(id,title,hint,to){const input=el(id);if(!input)return;input.removeAttribute('style');input.className='cx-switch';input.setAttribute('role','switch');const row=document.createElement('div'),label=document.createElement('label'),strong=document.createElement('strong'),small=document.createElement('small');row.className='cx-row';label.htmlFor=id;strong.textContent=title;small.textContent=hint;label.append(strong,small);row.append(label,input);el(to).append(row);}
+  switchRow('flow-auto','进入课程自动开始','刷新或切换章节后接着学习','cx-ui-common');
+  switchRow('flow-background','切换网页后继续播放','浏览器允许时保持学习','cx-ui-common');
+  switchRow('quiz-auto-enabled','自动处理章节测验','答案匹配完整后继续','cx-ui-common');
+  switchRow('quiz-remote','第三方题库','开启后向 lyck6.cn 发送题干、选项与题型','cx-ui-tools');
+  move('flow-advanced','cx-ui-tools');move('media-advanced','cx-ui-tools');
+  const manual=move('cx-quiz','cx-ui-tools');if(manual){manual.open=false;manual.querySelector('summary').textContent='题目与手动操作';}
+  const aiPanel=move('cx-ai','cx-ui-pane-ai');if(aiPanel){
+    // A regular flex container gives the closed settings component a definite
+    // height; native <details> has an anonymous content box that does not.
+    const wrapper=document.createElement('div');wrapper.id='cx-ai';wrapper.className='cx-ai-wrapper';
+    for(const child of [...aiPanel.childNodes])wrapper.append(child);aiPanel.replaceWith(wrapper);
+  }
+  const stop=move('flow-stop','cx-ui-stop-slot');if(stop){stop.textContent='停止全部并关闭自动运行';stop.className='cx-stop';}
+  const flowLog=move('flow-log-box','cx-ui-records');if(flowLog)flowLog.open=true;
+  for(const [id,title]of [['log','音视频记录'],['quiz-log','测验记录']]){const log=el(id);if(!log)continue;log.removeAttribute('style');const group=document.createElement('details'),summary=document.createElement('summary');summary.textContent=title;group.open=id==='quiz-log';group.append(summary,log);el('cx-ui-records').append(group);}
+  const layoutKey='cx-ui-layout-v1';let saved={};try{saved=typeof GM_getValue==='function'?GM_getValue(layoutKey,{}):{};if(!saved||typeof saved!=='object')saved={};}catch{}
+  let settingsOpen=false,minimized=saved.minimized===true,tab='general',disposed=false,toastTimer,drag,lastButton='',lastPct=-1;
+  function saveLayout(){const value={minimized};if(host.style.left&&Number.isFinite(parseFloat(host.style.left))){value.left=parseFloat(host.style.left);value.top=parseFloat(host.style.top);}try{if(typeof GM_setValue==='function')GM_setValue(layoutKey,value);}catch{}}
+  function fit(){if(typeof host.getBoundingClientRect!=='function')return;const width=window.innerWidth||1024,height=window.innerHeight||768,rect=host.getBoundingClientRect();if(host.style.left)host.style.left=Math.max(8,Math.min(width-rect.width-8,parseFloat(host.style.left)||8))+'px';const top=Math.max(8,Math.min(height-80,parseFloat(host.style.top)||90));host.style.top=top+'px';host.style.setProperty('--cx-max-height',Math.max(180,height-top-12)+'px');}
+  if(Number.isFinite(saved.left)&&Number.isFinite(saved.top)){host.style.left=saved.left+'px';host.style.top=saved.top+'px';host.style.right='auto';}
+  function toast(message){text('cx-ui-toast',message);el('cx-ui-toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el('cx-ui-toast').hidden=true},2500);}
+  function selectTab(name,focus=false){tab=name;for(const button of root.querySelectorAll('[data-cx-tab]')){const selected=button.getAttribute('data-cx-tab')===name;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;el('cx-ui-pane-'+button.getAttribute('data-cx-tab')).hidden=!selected;if(selected&&focus)button.focus?.();}el('cx-ui-settings-body').classList.toggle('cx-ai-view',name==='ai');el('cx-ui-settings-body').scrollTop=0;fit();}
+  function openSettings(value=true,name=tab){settingsOpen=value;if(value){minimized=false;selectTab(name);}refresh();fit();}
+  const clock=value=>{const n=Math.max(0,Math.floor(Number(value)||0));return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;};
+  function refresh(){
+    if(disposed)return;
+    const flow=bridge.flow.state(),media=bridge.media.state(),progress=bridge.media.progress?.(),quiz=bridge.quiz.view?.()||{},automatic=bridge.quiz.auto?.state()||{},connection=bridge.quiz.connection?.()||{};
+    const course=flow.coursePage??/\/studentstudy\/?$/.test(location.pathname),paused=Boolean(flow.userPaused||automatic.paused),working=!paused&&(course?flow.enabled:automatic.running||quiz.busy||media.active),attention=['paused','waiting-play','waiting'].includes(flow.phase)&&!paused,finished=flow.phase==='finished';
+    const inQuiz=!progress?.inline&&(flow.phase==='quiz'||(!course&&quiz.found)),isInline=progress?.inline===true;
+    section.classList.toggle('is-mini',minimized);section.classList.toggle('is-settings',settingsOpen);section.setAttribute('data-tone',attention?'attention':paused||!working?'paused':'normal');el('cx-ui-settings-area').hidden=!settingsOpen;el('cx-ui-settings').setAttribute('aria-expanded',String(settingsOpen));el('cx-ui-settings').setAttribute('aria-label',settingsOpen?'关闭设置':'展开设置');el('cx-ui-collapse').setAttribute('aria-label',minimized?'展开面板':'收起面板');el('cx-ui-collapse').title=minimized?'展开面板':'收起面板';
+    const state=paused?'已暂停':attention?'需要处理':finished?'本次学习完成':flow.phase==='retrying'?'正在自动重试':isInline?'正在处理视频问答':working?(inQuiz?'正在处理测验':'正在学习'):'准备就绪';
+    text('cx-ui-state',state);text('cx-ui-kind',isInline?'问答':inQuiz?'测验':progress?.type==='audio'?'音频':'视频');
+    let title=inQuiz?'本节章节测验':progress?.title||media.title||document.querySelector('.chaptertitle,.prev_title')?.textContent||'等待识别当前任务';
+    if(title.length>180)title=title.slice(0,180);text('cx-ui-title',title);el('cx-ui-title').title=title;
+    const total=inQuiz?Number(quiz.total)||0:Number(progress?.duration)||0,current=inQuiz?Number(quiz.matched)||0:Number(progress?.time)||0;
+    text('cx-ui-progress-label',inQuiz?'答案匹配进度':progress?.experimental?'实验模式（非实际播放速度）':'播放进度');
+    const display=total?(inQuiz?`${current} / ${total} 题`:`${clock(current)} / ${clock(total)}`):finished?'已完成':'等待加载';text('cx-ui-time',display);
+    const pct=total?Math.max(0,Math.min(100,current/total*100)):finished?100:0;if(pct!==lastPct){el('cx-ui-fill').style.width=pct+'%';el('cx-ui-mini-fill').style.width=pct+'%';lastPct=pct;}
+    for(const [attribute,value]of [['aria-valuenow',Math.min(total,current)||0],['aria-valuemax',total||100],['aria-valuetext',display]])el('cx-ui-progress').setAttribute(attribute,String(value));
+    const next=paused?'进度已保留，继续后接着学习':attention?flow.message:finished?'平台已确认后续可见任务处理完毕':flow.phase==='retrying'?flow.message:isInline?'处理视频内问答后继续播放':inQuiz?(quiz.submitted?'已发起提交，等待平台确认':'完整匹配后按平台流程填写并提交'):working?'完成后继续处理当前章节任务':'点击开始，自动识别当前任务';text('cx-ui-next',next);el('cx-ui-next').title=next;el('cx-ui-help').hidden=!attention;
+    const label=working?'暂停学习':paused?'继续学习':attention?'重新尝试':'开始学习',glyph=working?'pause':'play';
+    if(label!==lastButton){el('cx-ui-run').innerHTML=icon(glyph)+`<span>${label}</span>`;el('cx-ui-mini-run').innerHTML=icon(glyph);el('cx-ui-mini-run').setAttribute('aria-label',label);el('cx-ui-mini-run').title=label;lastButton=label;}
+    text('cx-ui-mini-status',state+' · '+(total?(inQuiz?`${current}/${total} 题`:clock(current)):'等待识别'));
+    const savedState=connection.enabled?(connection.configured?'已启用':'待配置'):'未启用';text('cx-ui-connection-summary',`${connection.provider||'AI'} · ${savedState}`);
+  }
+  function toggleRun(){const flow=bridge.flow.state(),automatic=bridge.quiz.auto?.state()||{};const course=flow.coursePage??/\/studentstudy\/?$/.test(location.pathname);if(course){if(flow.enabled)bridge.flow.pause();else{bridge.quiz.auto?.resume?.();el('flow-start')?.click();}}else if(automatic.running||bridge.quiz.state().busy){bridge.quiz.auto?.pause?.();bridge.quiz.stop();bridge.media.stop();}else{bridge.quiz.auto?.resume?.();if(bridge.quiz.inspect().found)void bridge.quiz.run().finally(refresh);else toast('尚未发现题目，请等待页面加载或使用高级工具识别。');}refresh();}
+  el('cx-ui-run').addEventListener('click',toggleRun);el('cx-ui-mini-run').addEventListener('click',toggleRun);
+  el('cx-ui-settings').addEventListener('click',()=>openSettings(!settingsOpen));el('cx-ui-connection').addEventListener('click',()=>openSettings(true,'ai'));el('cx-ui-help').addEventListener('click',()=>openSettings(true,'records'));
+  el('cx-ui-collapse').addEventListener('click',()=>{minimized=!minimized;if(minimized)settingsOpen=false;saveLayout();refresh();fit();});
+  for(const button of root.querySelectorAll('[data-cx-tab]')){button.addEventListener('click',()=>selectTab(button.getAttribute('data-cx-tab')));button.addEventListener('keydown',event=>{const names=['general','ai','records'],index=names.indexOf(tab);if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();selectTab(event.key==='Home'?'general':event.key==='End'?'records':names[(index+(event.key==='ArrowRight'?1:2))%3],true);}});}
+  el('cx-ui-copy').addEventListener('click',async()=>{const value=['flow-log','log','quiz-log'].map(id=>el(id)?.textContent||'').filter(Boolean).join('\n\n');try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(value);toast('运行记录已复制。');}catch{toast('浏览器未允许复制，可直接选择记录文字。');}});
+  const keydown=event=>{if(event.key==='Escape'&&settingsOpen){openSettings(false);el('cx-ui-settings').focus?.();}};root.addEventListener('keydown',keydown);
+  const handle=el('cx-ui-header');
+  handle.addEventListener('pointerdown',event=>{if(event.button!==0||event.target.closest?.('button')||typeof host.getBoundingClientRect!=='function')return;const rect=host.getBoundingClientRect();drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};handle.setPointerCapture?.(event.pointerId);handle.classList.add('is-dragging');host.style.left=rect.left+'px';host.style.top=rect.top+'px';host.style.right='auto';});
+  handle.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;const rect=host.getBoundingClientRect(),width=window.innerWidth||1024,height=window.innerHeight||768;host.style.left=Math.max(8,Math.min(width-rect.width-8,drag.left+event.clientX-drag.x))+'px';host.style.top=Math.max(8,Math.min(height-rect.height-8,drag.top+event.clientY-drag.y))+'px';});
+  const drop=()=>{if(!drag)return;drag=null;handle.classList.remove('is-dragging');fit();saveLayout();};handle.addEventListener('pointerup',drop);handle.addEventListener('pointercancel',drop);
+  root.addEventListener('cx-media-state',refresh);root.addEventListener('cx-quiz-source-change',refresh);root.addEventListener('change',refresh);root.addEventListener('click',()=>{if(!disposed)setTimeout(refresh,0)});window.addEventListener('resize',fit);
+  const poll=setInterval(refresh,1000);window.addEventListener('pagehide',()=>{disposed=true;clearInterval(poll);clearTimeout(toastTimer);root.removeEventListener('cx-media-state',refresh);root.removeEventListener('cx-quiz-source-change',refresh);root.removeEventListener('change',refresh);root.removeEventListener('keydown',keydown);window.removeEventListener('resize',fit);},{once:true});
+  bridge.ui={refresh,openSettings,state:()=>({settingsOpen,minimized,tab})};refresh();fit();
 })();

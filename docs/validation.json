@@ -1,10 +1,10 @@
 {
-  "version": "0.7.0",
+  "version": "0.9.0",
   "allPassed": true,
-  "scenarioCount": 170,
+  "scenarioCount": 184,
   "artifact": {
-    "bytes": 149014,
-    "sha256": "4fbdb3f86463a197fdf9ee65830df93cbce5200cd084377c0e0962c41606d1de"
+    "bytes": 190400,
+    "sha256": "942074ee9cb6da94c43747d849b60f2ff9fa12440fdede2482d5510c0d53b212"
   },
   "suites": [
     {
@@ -141,7 +141,7 @@
         "persisted submission journal prevents duplicate automatic submission; explicit reset permits a retry",
         "newTiMu/fontLabel/newZy_TItle layout and qtype fallback retain both question types",
         "image-only question is detected and never silently sent as empty text or auto-submitted without vision consent",
-        "Doubao preset populates the endpoint without configuring or sending a secret",
+        "every domestic provider links to its console in a new tab without referrer and prefills the endpoint without configuring or sending a secret",
         "rate-limited bank enters cooldown and subsequent questions go directly to configured AI",
         "late font and image resources change the detection fingerprint while answer selection alone cannot trigger another automatic submission"
       ]
@@ -184,7 +184,11 @@
         "failed writes or readback never report durable-save success or enable an unsaved key",
         "explicit clear survives refresh and cannot resurrect the legacy key",
         "persisted keys remain origin-bound after reload and cannot follow a corrupted endpoint",
-        "original userscript name and namespace are retained for storage-preserving upgrades"
+        "original userscript name and namespace are retained for storage-preserving upgrades",
+        "every domestic provider preset fills an endpoint the saved configuration accepts without enabling AI or sending a request",
+        "combined save-and-test persists before testing, displays an explicit saved-key state and exposes no key in the public summary",
+        "an unsuccessful connection test retains the saved configuration and key after a fresh instance with an empty key input",
+        "switching the new provider selector cannot send an old saved key to a different domain"
       ]
     },
     {
@@ -258,6 +262,22 @@
         "complete two-chapter flow remains hidden and resumes each platform pause before continuing videos, inline AI and chapter quizzes",
         "full built userscript: enter -> auto native playback -> inline AI/feedback -> chapter AI/submit -> server verification -> next chapter -> finish, with no manual clicks",
         "repeated completion does not resubmit; page exit releases every scheduled timer"
+      ]
+    },
+    {
+      "name": "ui",
+      "passed": true,
+      "checks": [
+        "real assembled panel keeps every original control and handler in one instance while settings are hidden initially",
+        "live media progress reaches visible and accessible values and resets when a previous task disappears",
+        "pause retains auto-run and quiz preferences, cancels work, and is not undone by scheduled detectors",
+        "a manually paused course stays paused across a fresh script instance and resumes only on an explicit start",
+        "real settings reparent the private AI component safely, support arrow-key tabs and close on Escape",
+        "mini mode survives refresh and opening settings restores the full panel",
+        "moved switches still invoke the original persistent configuration handlers",
+        "full stop retains its original semantics of disabling course auto-run and automatic quizzes",
+        "public presentation exposes no API key or private input and disposes periodic work on page exit",
+        "upgrade, settings navigation and another fresh instance leave every existing endpoint, model, key and advanced AI setting byte-for-byte unchanged"
       ]
     }
   ],

@@ -28,7 +28,8 @@
   el('flow-auto').checked=autoSetting===true;
   let saved;
   try{saved=JSON.parse(sessionStorage.getItem(storeKey)||'null')}catch{}
-  let enabled=coursePage&&(saved?.enabled===true||autoSetting===true),runId=0,running=false,navigating=false,phase='idle';
+  let userPaused=saved?.userPaused===true;
+  let enabled=coursePage&&!userPaused&&(saved?.enabled===true||autoSetting===true),runId=0,running=false,navigating=false,phase='idle';
   let disposed=false,observerTimer,leaseTimer,leaseLost=false,ownsLease=false,hasWebLock=false;
   const owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),leaseKey='cx-flow-lease:'+scope;
   const observed=new Map();
@@ -46,7 +47,7 @@
     if(typeof GM_setValue==='function')try{GM_setValue(logKey,logEntries)}catch{}
     renderLog();
   }
-  function persist(){try{sessionStorage.setItem(storeKey,JSON.stringify({enabled,done:[...done].slice(-1000)}))}catch{}}
+  function persist(){try{sessionStorage.setItem(storeKey,JSON.stringify({enabled,userPaused,done:[...done].slice(-1000)}))}catch{}}
   function status(text,nextPhase=phase){phase=nextPhase;lastMessage=text;el('flow-status').textContent=text;el('flow-start').disabled=enabled;el('flow-media-mode').disabled=enabled;}
   function assertRun(id){if(!enabled||id!==runId||disposed)throw new Error('连续学习已停止');if(leaseLost)throw new Error('同课程另一个标签页已接管，当前页已停止');}
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -386,13 +387,18 @@
   function start(){
     if(enabled)return;
     if(!document.querySelector('li[id^="dct"][cardid]')&&!document.getElementById('iframe')){status('请在课程学习页开启连续学习。');return;}
-    enabled=true;failures=0;persist();record('连续学习已开启');status('连续学习已开启，正在识别……');
+    userPaused=false;enabled=true;failures=0;persist();record('连续学习已开启');status('连续学习已开启，正在识别……');
     if(!running)void run();
   }
   function stop(){
-    enabled=false;navigating=false;runId++;el('flow-auto').checked=false;
+    userPaused=false;enabled=false;navigating=false;runId++;el('flow-auto').checked=false;
     if(typeof GM_setValue==='function')GM_setValue(autoKey,false);
     persist();bridge.media.stop();bridge.quiz.stop();releaseLease();record('用户停止全部自动操作');status('已停止全部自动操作；已关闭本课程自动启动。','stopped');
+  }
+  function pauseByUser(){
+    userPaused=true;enabled=false;navigating=false;runId++;persist();
+    bridge.media.stop();bridge.quiz.stop();releaseLease();record('用户暂停学习，保留自动运行偏好');
+    status('已暂停，点击继续后接着处理当前任务。已发出的提交不能撤回。','user-paused');
   }
   el('flow-start').addEventListener('click',start);
   const mediaStateChanged=()=>{
@@ -420,7 +426,7 @@
     collapsed=!collapsed;for(const child of section.children)if(child!==panel)child.style.display=collapsed?'none':'';
     el('flow-advanced').style.display=collapsed?'none':'';el('flow-collapse').textContent=collapsed?'展开面板':'收起面板';
   });
-  bridge.flow={start,stop,state:()=>({enabled,running,navigating,phase,message:lastMessage,failures})};
+  bridge.flow={start,stop,pause:pauseByUser,state:()=>({enabled,running,navigating,phase,message:lastMessage,failures,userPaused,coursePage})};
   observeDocuments();
   renderLog();
   const observationPoll=typeof setInterval==='function'?setInterval(()=>{observeDocuments();if(enabled&&!running&&!navigating&&phase==='standby')void run();},5000):null;
@@ -430,5 +436,5 @@
     for(const [doc,binding]of observed){binding.observer.disconnect();doc.removeEventListener('load',binding.listener,true);}observed.clear();
   },{once:true});
   if(enabled){status('自动运行已启用，等待课程任务……');setTimeout(()=>void run(),1500);}
-  else status(coursePage?'已停止；开启连续学习可恢复。':'已自动识别题目；连续任务切换需在课程学习页运行。');
+  else status(userPaused?'已暂停，点击继续后接着学习。':coursePage?'已停止；开启连续学习可恢复。':'已自动识别题目；连续任务切换需在课程学习页运行。',userPaused?'user-paused':'idle');
 })();

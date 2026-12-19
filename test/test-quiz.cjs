@@ -209,8 +209,13 @@ async function flush(){for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r))
  imageQuiz.document.querySelector('.Zy_TItle .clearfix').innerHTML='<img src="https://mooc1.chaoxing.com/figure.png">';imageQuiz.el('quiz-remote').checked=true;
  const imageResult=await imageQuiz.bridge.quiz.run();assert.equal(imageResult.ok,false);assert.match(imageResult.message,/启用图片题/);assert.equal(imageQuiz.remote.length,0);assert.equal(imageQuiz.aiRequests.length,0);assert.deepEqual(imageQuiz.events,[]);
  console.log('PASS image-only question is detected and never silently sent as empty text or auto-submitted without vision consent');
- const preset=fixture(),presetSettings=preset.closedRoots.find(r=>r.getElementById('ai-settings'));presetSettings.getElementById('ai-doubao').click();assert.equal(presetSettings.getElementById('ai-endpoint').value,'https://ark.cn-beijing.volces.com/api/v3/chat/completions');
- console.log('PASS Doubao preset populates the endpoint without configuring or sending a secret');
+ const preset=fixture(),presetSettings=preset.closedRoots.find(r=>r.getElementById('ai-settings'));
+ const providerLinks=[...presetSettings.querySelectorAll('a[target="_blank"]')],providerButtons=[...presetSettings.querySelectorAll('button')].filter(b=>b.textContent==='填入地址');
+ assert.equal(providerLinks.length,12);assert.equal(providerButtons.length,12);
+ for(const link of providerLinks){assert.match(link.href,/^https:\/\/[^?#\s]+$/);assert.equal(link.rel,'noopener noreferrer');}
+ assert.equal(providerLinks[0].textContent,'火山方舟（豆包）');assert.equal(providerLinks[0].href,'https://console.volcengine.com/ark');
+ providerButtons[0].click();assert.equal(presetSettings.getElementById('ai-endpoint').value,'https://ark.cn-beijing.volces.com/api/v3/chat/completions');
+ console.log('PASS every domestic provider links to its console in a new tab without referrer and prefills the endpoint without configuring or sending a secret');
  const nextInline=inlineFixture();nextInline.document.querySelector('.tkItem_title').textContent='题库冷却期间的新问题';
  assert.equal((await bankBusyQh.bridge.quiz.inline(nextInline.window,{courseId:'other-course',isCurrent:()=>true})).ok,true);assert.equal(bankBusyQh.remote.length,1);assert.equal(bankBusyQh.aiRequests.length,2);
  console.log('PASS rate-limited bank enters cooldown and subsequent questions go directly to configured AI');

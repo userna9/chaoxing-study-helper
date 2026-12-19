@@ -539,7 +539,7 @@
       }
       try{silence();prepare();tryPlay()}catch{finish(false,'实际播放器暂时不能初始化');}
     }
-    nativeState={promise,finish,waitingForGesture:false,title:task.title};current=task;controls();
+    nativeState={promise,finish,waitingForGesture:false,title:task.title,progress:()=>({time:Number(media.currentTime)||0,duration:Number(media.duration)||0,paused:media.paused===true,inline:inlinePending})};current=task;controls();
     watch=setInterval(()=>{
       try{
         if(!sameChapter(task)){finish(false,'实际播放时章节已切换');return;}
@@ -587,6 +587,14 @@
   const bridge=host.__cxRuntime ||= {};
   bridge.media={
     state:()=>({busy:active||inFlight||Boolean(nativeState),active:active||Boolean(nativeState),waitingForGesture:nativeState?.waitingForGesture===true,title:nativeState?.title||''}),
+    progress:()=>{
+      const task=current||tasks[Number(el('jobs').value)];
+      if(!task||!sameChapter(task))return null;
+      let value=nativeState?.progress();
+      if(!value)try{const node=task.requestWin.document.querySelector('video,audio');if(node)value={time:Number(node.currentTime)||0,duration:Number(node.duration)||0,paused:node.paused===true};}catch{}
+      const duration=Math.max(0,Number(value?.duration)||Number(task.duration||task.item.attDuration)||0);
+      return {title:task.title,type:task.type,time:Math.max(0,Number(value?.time)||0),duration,paused:value?.paused!==false,inline:value?.inline===true,experimental:active};
+    },
     scan:()=>{scan(true);return tasks.map((t,i)=>({index:i,id:String(t.jobid),title:t.title,passed:t.item.isPassed===true,required:t.item.job!==false}));},
     cards:()=>{
       const list=[],visited=new Set();
